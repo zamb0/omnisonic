@@ -86,6 +86,19 @@ void main() {
 
     await seeking;
     expect(repository.seeks, [const Duration(seconds: 90)]);
+    expect(viewModel.positionListenable.value, const Duration(seconds: 90));
+  });
+
+  test('position ticks reach the position channel only', () async {
+    await emitTrack(testTrack(), isPlaying: true);
+    var notifications = 0;
+    viewModel.addListener(() => notifications++);
+
+    // The ticker runs on a real 250 ms timer.
+    await Future<void>.delayed(const Duration(milliseconds: 700));
+
+    expect(viewModel.positionListenable.value, greaterThan(Duration.zero));
+    expect(notifications, 0);
   });
 
   group('handoff', () {

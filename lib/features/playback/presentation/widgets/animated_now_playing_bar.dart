@@ -726,12 +726,12 @@ class _AnimatedNowPlayingBarState extends State<AnimatedNowPlayingBar>
         const SizedBox(height: OmnisonicSpacing.xs),
         // The only part of the bar that follows the position, so the only
         // part that listens for it.
-        Builder(
-          builder: (context) {
-            final (position, duration) = context
-                .select<PlaybackViewModel, (Duration, Duration)>(
-                  (vm) => (vm.position, vm.duration),
-                );
+        ValueListenableBuilder<Duration>(
+          valueListenable: vm.positionListenable,
+          builder: (context, position, _) {
+            final duration = context.select<PlaybackViewModel, Duration>(
+              (vm) => vm.duration,
+            );
             return Row(
               children: [
                 time(_scrub ?? position, Alignment.centerRight),

@@ -97,6 +97,20 @@ class PlaybackViewModel extends ChangeNotifier {
   bool get isStopped => _playbackState.isStopped;
   Track? get currentTrack => _playbackState.currentTrack;
   Duration get position => _playbackState.position;
+
+  /// The position on its own channel. The ticker moves it several times a
+  /// second while playing; notifying the whole view model for that rebuilt
+  /// every page watching it (the queue, the home card) at the same rate.
+  /// Only the seek bars and synced lyrics listen here.
+  ValueListenable<Duration> get positionListenable => _positionTick;
+  final ValueNotifier<Duration> _positionTick = ValueNotifier(Duration.zero);
+
+  @override
+  void notifyListeners() {
+    _positionTick.value = _playbackState.position;
+    super.notifyListeners();
+  }
+
   Duration get duration => _playbackState.duration;
   List<Track> get queue => _playbackState.queue;
   int get currentIndex => _playbackState.currentIndex;
@@ -515,7 +529,7 @@ class PlaybackViewModel extends ChangeNotifier {
               .abs();
       if (deltaMs >= 200) {
         _playbackState = _playbackState.copyWith(position: clamped);
-        notifyListeners();
+        _positionTick.value = clamped;
       }
     });
   }
@@ -1142,6 +1156,7 @@ class PlaybackViewModel extends ChangeNotifier {
 
     _playbackStateSubscription?.cancel();
     _positionSubscription?.cancel();
+    _positionTick.dispose();
     _queueSubscription?.cancel();
     _qualitySubscription?.cancel();
     _scrobbleSubscription?.cancel();

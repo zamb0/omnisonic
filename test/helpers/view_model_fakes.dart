@@ -297,8 +297,13 @@ class FakePlaybackViewModel extends ChangeNotifier
 
   void emitState(PlaybackState state) {
     _state = state;
+    _position.value = state.position;
     notifyListeners();
   }
+
+  final _position = ValueNotifier(Duration.zero);
+  @override
+  ValueListenable<Duration> get positionListenable => _position;
 
   /// Puts a track on the deck without going through the playback stack.
   void emitPlaying(

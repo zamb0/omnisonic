@@ -564,12 +564,12 @@ class _FullScreenPlayerState extends State<FullScreenPlayer> with ArtTintMixin {
     BuildContext context,
     PlaybackViewModel playbackViewModel,
   ) {
-    return Builder(
-      builder: (context) {
-        final (position, duration) = context
-            .select<PlaybackViewModel, (Duration, Duration)>(
-              (vm) => (vm.position, vm.duration),
-            );
+    return ValueListenableBuilder<Duration>(
+      valueListenable: playbackViewModel.positionListenable,
+      builder: (context, position, _) {
+        final duration = context.select<PlaybackViewModel, Duration>(
+          (vm) => vm.duration,
+        );
         return RepaintBoundary(
           child: _buildSeekBarContent(
             context,
@@ -967,12 +967,11 @@ class _FullScreenPlayerState extends State<FullScreenPlayer> with ArtTintMixin {
     BuildContext context,
     PlaybackViewModel playbackViewModel,
   ) {
-    return Builder(
-      builder: (context) => LyricsPanel(
+    return ValueListenableBuilder<Duration>(
+      valueListenable: playbackViewModel.positionListenable,
+      builder: (context, position, _) => LyricsPanel(
         track: playbackViewModel.currentTrack,
-        position: context.select<PlaybackViewModel, Duration>(
-          (vm) => vm.position,
-        ),
+        position: position,
       ),
     );
   }

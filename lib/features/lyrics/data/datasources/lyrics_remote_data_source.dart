@@ -11,42 +11,46 @@ class LyricsRemoteDataSource {
   static const String _lyricsOvhBaseUrl = 'https://api.lyrics.ovh/v1';
 
   Future<LyricsData?> getLrclibBySignature(Track track) async {
-    final response = await _dio.get<Map<String, dynamic>>(
-      '$_lrclibBaseUrl/get',
-      queryParameters: {
-        'track_name': track.title,
-        'artist_name': track.artist,
-        'album_name': track.album,
-        'duration': track.duration.inSeconds,
-      },
-      options: Options(
-        receiveTimeout: const Duration(seconds: 8),
-        sendTimeout: const Duration(seconds: 8),
-        headers: {
-          'User-Agent': 'Omnisonic (https://github.com/zambo/omnisonic)',
+    final response = await _nullOn404(
+      () => _dio.get<Map<String, dynamic>>(
+        '$_lrclibBaseUrl/get',
+        queryParameters: {
+          'track_name': track.title,
+          'artist_name': track.artist,
+          'album_name': track.album,
+          'duration': track.duration.inSeconds,
         },
+        options: Options(
+          receiveTimeout: const Duration(seconds: 8),
+          sendTimeout: const Duration(seconds: 8),
+          headers: {
+            'User-Agent': 'Omnisonic (https://github.com/zambo/omnisonic)',
+          },
+        ),
       ),
     );
 
-    final data = response.data;
+    final data = response?.data;
     if (data == null) return null;
 
     return _mapLrclibTrackResponse(data);
   }
 
   Future<LyricsData?> getLrclibById(String id) async {
-    final response = await _dio.get<Map<String, dynamic>>(
-      '$_lrclibBaseUrl/get/$id',
-      options: Options(
-        receiveTimeout: const Duration(seconds: 8),
-        sendTimeout: const Duration(seconds: 8),
-        headers: {
-          'User-Agent': 'Omnisonic (https://github.com/zambo/omnisonic)',
-        },
+    final response = await _nullOn404(
+      () => _dio.get<Map<String, dynamic>>(
+        '$_lrclibBaseUrl/get/$id',
+        options: Options(
+          receiveTimeout: const Duration(seconds: 8),
+          sendTimeout: const Duration(seconds: 8),
+          headers: {
+            'User-Agent': 'Omnisonic (https://github.com/zambo/omnisonic)',
+          },
+        ),
       ),
     );
 
-    final data = response.data;
+    final data = response?.data;
     if (data == null) return null;
 
     return _mapLrclibTrackResponse(data);
@@ -105,15 +109,17 @@ class LyricsRemoteDataSource {
     final encodedArtist = Uri.encodeComponent(artist);
     final encodedTitle = Uri.encodeComponent(title);
 
-    final response = await _dio.get<Map<String, dynamic>>(
-      '$_lyricsOvhBaseUrl/$encodedArtist/$encodedTitle',
-      options: Options(
-        receiveTimeout: const Duration(seconds: 8),
-        sendTimeout: const Duration(seconds: 8),
+    final response = await _nullOn404(
+      () => _dio.get<Map<String, dynamic>>(
+        '$_lyricsOvhBaseUrl/$encodedArtist/$encodedTitle',
+        options: Options(
+          receiveTimeout: const Duration(seconds: 8),
+          sendTimeout: const Duration(seconds: 8),
+        ),
       ),
     );
 
-    final data = response.data;
+    final data = response?.data;
     if (data == null) return null;
 
     final lyrics = data['lyrics'] as String?;
@@ -127,6 +133,18 @@ class LyricsRemoteDataSource {
       raw: lyrics.trim(),
       fetchedAt: DateTime.now(),
     );
+  }
+
+  /// A 404 means the provider has no lyrics for this track, not a failure.
+  Future<Response<T>?> _nullOn404<T>(
+    Future<Response<T>> Function() request,
+  ) async {
+    try {
+      return await request();
+    } on DioException catch (e) {
+      if (e.response?.statusCode == 404) return null;
+      rethrow;
+    }
   }
 
   LyricsData _mapLrclibTrackResponse(Map<String, dynamic> data) {

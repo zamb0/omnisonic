@@ -65,9 +65,13 @@ Map<String, dynamic> _$AlbumsResponseToJson(AlbumsResponse instance) =>
 
 ArtistsResponse _$ArtistsResponseFromJson(Map<String, dynamic> json) =>
     ArtistsResponse(
-      index: (json['index'] as List<dynamic>)
-          .map((e) => SubsonicArtistIndex.fromJson(e as Map<String, dynamic>))
-          .toList(),
+      index:
+          (json['index'] as List<dynamic>?)
+              ?.map(
+                (e) => SubsonicArtistIndex.fromJson(e as Map<String, dynamic>),
+              )
+              .toList() ??
+          [],
     );
 
 Map<String, dynamic> _$ArtistsResponseToJson(ArtistsResponse instance) =>
@@ -77,7 +81,7 @@ AlbumResponse _$AlbumResponseFromJson(Map<String, dynamic> json) =>
     AlbumResponse(
       id: json['id'] as String,
       name: json['name'] as String,
-      artist: json['artist'] as String,
+      artist: json['artist'] as String? ?? 'Unknown Artist',
       artistId: json['artistId'] as String?,
       coverArt: _parseIntFromDynamic(json['coverArt']),
       songCount: _parseRequiredIntFromDynamic(json['songCount']),
@@ -119,7 +123,7 @@ SubsonicAlbum _$SubsonicAlbumFromJson(Map<String, dynamic> json) =>
     SubsonicAlbum(
       id: json['id'] as String,
       name: json['name'] as String,
-      artist: json['artist'] as String,
+      artist: json['artist'] as String? ?? 'Unknown Artist',
       artistId: json['artistId'] as String?,
       coverArt: json['coverArt'] as String?,
       songCount: _parseRequiredIntFromDynamic(json['songCount']),
@@ -154,9 +158,11 @@ Map<String, dynamic> _$SubsonicAlbumToJson(SubsonicAlbum instance) =>
 SubsonicArtistIndex _$SubsonicArtistIndexFromJson(Map<String, dynamic> json) =>
     SubsonicArtistIndex(
       name: json['name'] as String,
-      artist: (json['artist'] as List<dynamic>)
-          .map((e) => SubsonicArtist.fromJson(e as Map<String, dynamic>))
-          .toList(),
+      artist:
+          (json['artist'] as List<dynamic>?)
+              ?.map((e) => SubsonicArtist.fromJson(e as Map<String, dynamic>))
+              .toList() ??
+          [],
     );
 
 Map<String, dynamic> _$SubsonicArtistIndexToJson(
@@ -354,9 +360,11 @@ Map<String, dynamic> _$GenreToJson(Genre instance) => <String, dynamic>{
 
 GenresResponse _$GenresResponseFromJson(Map<String, dynamic> json) =>
     GenresResponse(
-      genre: (json['genre'] as List<dynamic>)
-          .map((e) => Genre.fromJson(e as Map<String, dynamic>))
-          .toList(),
+      genre:
+          (json['genre'] as List<dynamic>?)
+              ?.map((e) => Genre.fromJson(e as Map<String, dynamic>))
+              .toList() ??
+          [],
     );
 
 Map<String, dynamic> _$GenresResponseToJson(GenresResponse instance) =>

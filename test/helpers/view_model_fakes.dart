@@ -507,6 +507,9 @@ class FakePlaybackViewModel extends ChangeNotifier
   int ratingOf(Track track) => track.rating;
 
   @override
+  bool isFavorite(Track track) => track.isStarred;
+
+  @override
   Future<void> setRating(Track track, int rating) async {
     ratingCalls.add((trackId: track.id, rating: rating));
     if (_state.currentTrack?.id == track.id) {

@@ -7,6 +7,7 @@ import 'package:rxdart/rxdart.dart';
 import '../../../../core/entities/entities.dart';
 import '../../../../core/errors/result.dart';
 import '../../../../core/errors/failures.dart';
+import '../../../../core/repositories/offline_repository.dart';
 import '../../../../core/repositories/playback_repository.dart'
     show PlaybackState, RepeatMode;
 import '../../../../core/utils/app_log.dart';
@@ -17,15 +18,18 @@ import 'platform_audio_player.dart';
 class AudioPlayerDataSource {
   AudioPlayerDataSource({
     AdaptiveStreamingService? adaptiveStreamingService,
+    OfflineRepository? offlineRepository,
     @visibleForTesting PlatformAudioPlayer? audioPlayer,
   }) : _adaptiveStreamingService =
            adaptiveStreamingService ?? AdaptiveStreamingService(),
+       _offlineRepository = offlineRepository,
        _audioPlayer = audioPlayer ?? PlatformAudioPlayer() {
     _init();
   }
 
   final PlatformAudioPlayer _audioPlayer;
   final AdaptiveStreamingService _adaptiveStreamingService;
+  final OfflineRepository? _offlineRepository;
   final BehaviorSubject<PlaybackState> _playbackStateController =
       BehaviorSubject<PlaybackState>.seeded(_getInitialState());
   final BehaviorSubject<List<Track>> _queueController =
@@ -57,6 +61,15 @@ class AudioPlayerDataSource {
   String? _pendingError;
   double _volume = 1.0;
   Track? _currentTrack;
+
+  /// Counts the requests to load a track. A load whose number is no longer
+  /// the last one was overtaken: the player reports it as interrupted, which
+  /// must not be taken for a track that cannot be played.
+  int _loadId = 0;
+
+  /// Whether [_currentTrack] could not be loaded, so playing it again has to
+  /// load it first.
+  bool _loadFailed = false;
   late StreamSubscription<AudioQuality> _qualitySubscription;
 
   static PlaybackState _getInitialState() => PlaybackState(
@@ -118,16 +131,21 @@ class AudioPlayerDataSource {
 
   /// Plays a specific track
   Future<Result<void>> play(Track track) async {
+    var load = _loadId;
     try {
       // If it's a different track, load it first
-      if (_currentTrack?.id != track.id) {
-        await _loadTrack(track);
+      if (_currentTrack?.id != track.id || _loadFailed) {
+        load = ++_loadId;
+        await _loadTrack(track, load);
       }
 
       await _audioPlayer.play();
       _updatePlaybackState();
       return ResultHelper.success(null);
     } catch (e) {
+      if (load != _loadId) {
+        return ResultHelper.failure(const PlaybackSupersededFailure());
+      }
       return ResultHelper.failure(UnknownFailure('Failed to play track: $e'));
     }
   }
@@ -147,6 +165,8 @@ class AudioPlayerDataSource {
 
   /// Resumes the current playback
   Future<Result<void>> resume() async {
+    final current = _currentTrack;
+    if (current != null && _loadFailed) return play(current);
     try {
       await _audioPlayer.play();
       _updatePlaybackState();
@@ -160,6 +180,8 @@ class AudioPlayerDataSource {
 
   /// Stops the current playback
   Future<Result<void>> stop() async {
+    _loadId++;
+    _loadFailed = false;
     try {
       await _audioPlayer.stop();
       _currentTrack = null;
@@ -212,26 +234,50 @@ class AudioPlayerDataSource {
     List<Track> tracks, {
     int startIndex = 0,
   }) async {
+    final load = ++_loadId;
     try {
-      _currentQueue = List.from(tracks);
-      // A new queue replaces the one shuffle would restore.
-      _unshuffledQueue = null;
       // clamp(0, -1) throws: an empty queue simply has no current track.
-      _currentIndex = tracks.isEmpty
-          ? 0
-          : startIndex.clamp(0, tracks.length - 1);
-      if (_shuffleEnabled && tracks.isNotEmpty) _shuffleUpcoming();
+      final index = tracks.isEmpty ? 0 : startIndex.clamp(0, tracks.length - 1);
+      final isJump = _shuffleEnabled && _isSameQueue(tracks, index);
+      if (isJump) {
+        // The entry played may be another server's copy of the one it
+        // replaces: the original order has to know it too.
+        final replaced = _currentQueue[index].id;
+        _unshuffledQueue = [
+          for (final track in _unshuffledQueue ?? _currentQueue)
+            track.id == replaced ? tracks[index] : track,
+        ];
+      } else {
+        // A new queue replaces the one shuffle would restore.
+        _unshuffledQueue = _shuffleEnabled ? List.of(tracks) : null;
+      }
+      _currentQueue = List.of(tracks);
+      _currentIndex = index;
+      if (_shuffleEnabled && !isJump) _shuffleUpcoming();
       _publishQueue();
 
       if (_currentQueue.isNotEmpty) {
-        await _loadTrack(_currentQueue[_currentIndex]);
+        await _loadTrack(_currentQueue[_currentIndex], load);
       }
 
       _updatePlaybackState();
       return ResultHelper.success(null);
     } catch (e) {
+      if (load != _loadId) {
+        return ResultHelper.failure(const PlaybackSupersededFailure());
+      }
       return ResultHelper.failure(UnknownFailure('Failed to set queue: $e'));
     }
+  }
+
+  /// Whether [tracks] is the current queue, apart from the entry at [index]
+  /// about to be played: a jump within the queue rather than a new one.
+  bool _isSameQueue(List<Track> tracks, int index) {
+    if (tracks.isEmpty || tracks.length != _currentQueue.length) return false;
+    for (var i = 0; i < tracks.length; i++) {
+      if (i != index && tracks[i].id != _currentQueue[i].id) return false;
+    }
+    return true;
   }
 
   /// Adds a track to the end of the queue
@@ -306,11 +352,11 @@ class AudioPlayerDataSource {
     }
   }
 
-  /// Clears the entire queue
+  /// Clears the queue, except for the current track, which keeps playing
   Future<Result<void>> clearQueue() async {
     try {
-      await stop();
-      _currentQueue.clear();
+      final current = _currentTrack;
+      _currentQueue = [?current];
       _unshuffledQueue = null;
       _currentIndex = 0;
       _publishQueue();
@@ -420,76 +466,94 @@ class AudioPlayerDataSource {
   /// Gets the current track
   Track? getCurrentTrack() => _currentTrack;
 
-  /// Loads a track into the audio player with adaptive quality selection
-  Future<void> _loadTrack(Track track) async {
+  /// Loads a track into the audio player: the downloaded file if there is one,
+  /// otherwise the stream.
+  ///
+  /// [load] is this request's number, taken from [_loadId] by the caller.
+  /// Throws when nothing could be loaded or a newer request took over; the
+  /// caller tells the two apart by comparing [load] with [_loadId].
+  Future<void> _loadTrack(Track track, int load) async {
     final previousTrack = _currentTrack;
     _currentTrack = track;
+    _loadFailed = false;
 
-    if (previousTrack != null && previousTrack.id != track.id) {
-      await _audioPlayer.stop();
-    }
+    try {
+      if (previousTrack != null && previousTrack.id != track.id) {
+        await _audioPlayer.stop();
+      }
 
-    // Get optimal quality for current network conditions
-    final qualityResult = await _adaptiveStreamingService.getOptimalQuality(
-      track,
-    );
-    final optimalQuality = qualityResult.fold(
-      (_) => track.quality, // Fallback to track's original quality
-      (quality) => quality,
-    );
-
-    AppLog.info('Loading track for playback');
-    AppLog.debug('Selected playback quality: $optimalQuality');
-
-    // Use cached file if available, otherwise stream from URL with optimal quality
-    if (track.isCached && track.cachePath != null) {
-      await _audioPlayer.setFilePath(track.cachePath!);
-      AppLog.info('Playing from cache');
-    } else {
-      // In a real implementation, you would modify the stream URL to request the optimal quality
-      // For now, we use the original URL but could add quality parameters
-      final streamUrl = _buildStreamUrlWithQuality(
-        track.streamUrl,
-        optimalQuality,
+      // Get optimal quality for current network conditions
+      final qualityResult = await _adaptiveStreamingService.getOptimalQuality(
+        track,
       );
-      AppLog.info('Streaming from URL with quality params');
-      await _audioPlayer.setUrl(streamUrl);
+      final optimalQuality = qualityResult.fold(
+        (_) => track.quality, // Fallback to track's original quality
+        (quality) => quality,
+      );
+      final isLimited =
+          optimalQuality.qualityScore < track.quality.qualityScore;
+
+      AppLog.info('Loading track for playback');
+      AppLog.debug('Selected playback quality: $optimalQuality');
+
+      final file = await _downloadedFile(track);
+      await _loadFirst(load, [
+        if (file != null) () => _audioPlayer.setFilePath(file),
+        if (!isLimited) () => _audioPlayer.setUrl(track.streamUrl),
+        // Also the way out for formats this platform cannot decode, such as
+        // Opus on iOS.
+        () => _audioPlayer.setUrl(_transcodedUrl(track, optimalQuality)),
+      ]);
+    } catch (_) {
+      if (load == _loadId) _loadFailed = true;
+      rethrow;
     }
   }
 
-  /// Builds a stream URL with quality parameters
-  String _buildStreamUrlWithQuality(String baseUrl, AudioQuality quality) {
-    // This is a placeholder implementation
-    // In a real Subsonic implementation, you would add quality parameters like:
-    // - maxBitRate parameter for quality control
-    // - format parameter for codec selection
-
-    final uri = Uri.parse(baseUrl);
-    final queryParams = Map<String, String>.from(uri.queryParameters);
-
-    // Add quality-specific parameters
-    switch (quality) {
-      case AudioQuality.low:
-        queryParams['maxBitRate'] = '128';
-        queryParams['format'] = 'mp3';
+  /// Tries [sources] in order until one loads, throwing the last one's error.
+  Future<void> _loadFirst(
+    int load,
+    List<Future<void> Function()> sources,
+  ) async {
+    for (final (i, source) in sources.indexed) {
+      if (load != _loadId) break;
+      try {
+        await source();
         break;
-      case AudioQuality.medium:
-        queryParams['maxBitRate'] = '192';
-        queryParams['format'] = 'mp3';
-        break;
-      case AudioQuality.high:
-        queryParams['maxBitRate'] = '320';
-        queryParams['format'] = 'mp3';
-        break;
-      case AudioQuality.lossless:
-      case AudioQuality.ultra:
-        // Request original format without forcing raw transcoding
-        queryParams.remove('maxBitRate');
-        queryParams.remove('format');
-        break;
+      } catch (e) {
+        if (load != _loadId || i == sources.length - 1) rethrow;
+        AppLog.warn('Source ${i + 1} of the track failed, trying another: $e');
+      }
     }
+    if (load != _loadId) throw StateError('A newer track was requested');
+  }
 
-    return uri.replace(queryParameters: queryParams).toString();
+  /// The path of [track]'s downloaded file, if it is there.
+  Future<String?> _downloadedFile(Track track) async {
+    final offline = _offlineRepository;
+    if (offline == null) return track.isCached ? track.cachePath : null;
+    final isDownloaded = (await offline.isTrackCached(track.id)).valueOrNull;
+    if (isDownloaded != true) return null;
+    return (await offline.getCachedEntry(track.id)).valueOrNull?.filePath;
+  }
+
+  /// [track]'s stream converted by the server to an MP3 of [quality].
+  String _transcodedUrl(Track track, AudioQuality quality) {
+    final uri = Uri.parse(track.streamUrl);
+    final maxBitRate = switch (quality) {
+      AudioQuality.low => '128',
+      AudioQuality.medium => '192',
+      AudioQuality.high || AudioQuality.lossless || AudioQuality.ultra => '320',
+    };
+    return uri
+        .replace(
+          queryParameters: {
+            ...uri.queryParameters,
+            'maxBitRate': maxBitRate,
+            'format': 'mp3',
+          },
+        )
+        .toString();
   }
 
   /// Reports buffer health to adaptive streaming service
@@ -588,12 +652,14 @@ class AudioPlayerDataSource {
     for (var attempt = 0; attempt < _currentQueue.length; attempt++) {
       _currentIndex = candidate;
       final track = _currentQueue[candidate];
+      final load = ++_loadId;
       try {
-        await _loadTrack(track);
+        await _loadTrack(track, load);
         await _audioPlayer.play();
         _updatePlaybackState();
         return;
       } catch (e) {
+        if (load != _loadId) return;
         AppLog.warn('Skipping "${track.title}", it could not be loaded: $e');
         _pendingError = 'Skipped "${track.title}": it could not be played.';
         final next = _getNextTrackIndex();
@@ -627,7 +693,9 @@ class AudioPlayerDataSource {
     final remaining = List.of(_currentQueue);
     final restored = <Track>[];
     for (final track in original) {
-      if (remaining.remove(track)) restored.add(track);
+      // By ID: a favorite or a rating set meanwhile makes the copies unequal.
+      final index = remaining.indexWhere((t) => t.id == track.id);
+      if (index != -1) restored.add(remaining.removeAt(index));
     }
     restored.addAll(remaining);
 

@@ -30,6 +30,7 @@ class PlayTrackUseCase implements UseCase<void, PlayTrackParams> {
   Future<Either<Failure, void>> call(PlayTrackParams params) async {
     try {
       Track trackToPlay = params.track;
+      var isAvailable = false;
 
       // If this is a deduplicated track, get the best available source
       if (params.useBestSource) {
@@ -38,35 +39,39 @@ class PlayTrackUseCase implements UseCase<void, PlayTrackParams> {
         );
         if (bestSourceResult.isSuccess) {
           trackToPlay = bestSourceResult.valueOrNull!;
+          // Only an available copy is ever chosen; a downloaded one needs no
+          // server.
+          isAvailable = true;
         }
         // If getting best source fails, continue with original track
       }
 
       // Verify the server is online before attempting playback
-      final serverResult = await _serverRepository.getServerById(
-        trackToPlay.serverId,
-      );
-      if (serverResult.isFailure) {
-        return Left(ServerFailure('Server not found: ${trackToPlay.serverId}'));
-      }
-
-      final server = serverResult.valueOrNull;
-      if (server == null) {
-        return Left(ServerFailure('Server not found: ${trackToPlay.serverId}'));
-      }
-
-      if (server.status != ServerStatus.online) {
-        // Try to find a fallback source for this track
-        final fallbackResult = await _musicRepository.getFallbackSource(
-          params.track.id,
-          trackToPlay.id,
-        );
-        if (fallbackResult.isSuccess) {
-          trackToPlay = fallbackResult.valueOrNull!;
-        } else {
+      if (!isAvailable) {
+        final server = (await _serverRepository.getServerById(
+          trackToPlay.serverId,
+        )).valueOrNull;
+        if (server == null) {
           return Left(
-            ServerFailure('Server is offline and no fallback source available'),
+            ServerFailure('Server not found: ${trackToPlay.serverId}'),
           );
+        }
+
+        if (server.status != ServerStatus.online) {
+          // Try to find a fallback source for this track
+          final fallbackResult = await _musicRepository.getFallbackSource(
+            params.track.id,
+            trackToPlay.id,
+          );
+          if (fallbackResult.isSuccess) {
+            trackToPlay = fallbackResult.valueOrNull!;
+          } else {
+            return Left(
+              ServerFailure(
+                'Server is offline and no fallback source available',
+              ),
+            );
+          }
         }
       }
 
@@ -88,6 +93,7 @@ class PlayTrackUseCase implements UseCase<void, PlayTrackParams> {
           queue,
           startIndex: startIndex,
         );
+        if (_isSuperseded(queueResult)) return const Right(null);
         if (queueResult.isFailure && placed && params.allowFallback) {
           final fallbackResult = await _musicRepository.getFallbackSource(
             params.track.id,
@@ -102,6 +108,7 @@ class PlayTrackUseCase implements UseCase<void, PlayTrackParams> {
             );
           }
         }
+        if (_isSuperseded(queueResult)) return const Right(null);
         if (queueResult.isFailure) {
           return Left(
             PlaybackFailure(
@@ -113,6 +120,7 @@ class PlayTrackUseCase implements UseCase<void, PlayTrackParams> {
 
       // Start playback
       final playResult = await _playbackRepository.play(trackToPlay);
+      if (_isSuperseded(playResult)) return const Right(null);
       if (playResult.isFailure) {
         // If playback fails, try to find a fallback source
         if (params.allowFallback) {
@@ -125,6 +133,7 @@ class PlayTrackUseCase implements UseCase<void, PlayTrackParams> {
             final fallbackPlayResult = await _playbackRepository.play(
               fallbackTrack,
             );
+            if (_isSuperseded(fallbackPlayResult)) return const Right(null);
             if (fallbackPlayResult.isFailure) {
               return Left(
                 PlaybackFailure(
@@ -151,6 +160,11 @@ class PlayTrackUseCase implements UseCase<void, PlayTrackParams> {
       return Left(UnknownFailure('Unexpected error during playback: $e'));
     }
   }
+
+  /// Whether a newer request took over: it is playing, so there is nothing
+  /// to fall back from or report.
+  static bool _isSuperseded(Result<void> result) =>
+      result.failureOrNull is PlaybackSupersededFailure;
 }
 
 /// Parameters for the PlayTrackUseCase

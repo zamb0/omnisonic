@@ -209,7 +209,10 @@ class PlaylistRepositoryImpl implements PlaylistRepository {
           local != null &&
           remote.changed != null &&
           local.updatedAt.millisecondsSinceEpoch ~/ 1000 ==
-              remote.changed!.millisecondsSinceEpoch ~/ 1000;
+              remote.changed!.millisecondsSinceEpoch ~/ 1000 &&
+          // Entries go with their tracks when those leave the library, and
+          // have to be fetched again once the tracks are back.
+          (remote.songCount ?? local.trackIds.length) == local.trackIds.length;
       if (!unchanged) toFetch.add(remote.id);
     }
 

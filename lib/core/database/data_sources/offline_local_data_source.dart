@@ -1,3 +1,7 @@
+import 'package:path/path.dart' as path;
+import 'package:path_provider/path_provider.dart';
+
+import '../../utils/platform_info.dart';
 import '../daos/cache_dao.dart';
 import '../../entities/entities.dart';
 import '../../errors/errors.dart';
@@ -8,10 +12,29 @@ class OfflineLocalDataSource {
 
   final CacheDao _cacheDao;
 
+  /// [entry] with its file looked up in the current [documentsDir].
+  ///
+  /// iOS moves the app's container on every update, so the absolute path
+  /// stored with a download stops being valid.
+  static CacheEntry relocate(CacheEntry entry, String documentsDir) {
+    final parts = path.split(entry.filePath);
+    final root = parts.lastIndexOf('omnisonic_cache');
+    if (root == -1) return entry;
+    return entry.copyWith(
+      filePath: path.joinAll([documentsDir, ...parts.skip(root)]),
+    );
+  }
+
+  Future<List<CacheEntry>> _relocated(List<CacheEntry> entries) async {
+    if (!AppPlatform.isIOS || entries.isEmpty) return entries;
+    final documents = await getApplicationDocumentsDirectory();
+    return [for (final entry in entries) relocate(entry, documents.path)];
+  }
+
   /// Gets all cached entries
   Future<Result<List<CacheEntry>>> getAllCachedEntries() async {
     try {
-      final entries = await _cacheDao.getAllCacheEntries();
+      final entries = await _relocated(await _cacheDao.getAllCacheEntries());
       return ResultHelper.success(entries);
     } catch (e) {
       return ResultHelper.failure(
@@ -24,7 +47,8 @@ class OfflineLocalDataSource {
   Future<Result<CacheEntry?>> getCachedEntry(String trackId) async {
     try {
       final entry = await _cacheDao.getCacheEntryByTrackId(trackId);
-      return ResultHelper.success(entry);
+      if (entry == null) return ResultHelper.success(null);
+      return ResultHelper.success((await _relocated([entry])).single);
     } catch (e) {
       return ResultHelper.failure(
         DatabaseFailure('Failed to get cached entry: $e'),

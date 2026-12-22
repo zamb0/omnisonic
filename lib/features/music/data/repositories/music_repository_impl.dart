@@ -411,9 +411,7 @@ class MusicRepositoryImpl implements MusicRepository {
         servers.map((server) => _albumListTracks(server, type, limit)),
       );
 
-      return ResultHelper.success(
-        [for (final tracks in perServer) ...tracks].take(limit).toList(),
-      );
+      return ResultHelper.success(_interleave(perServer).take(limit).toList());
     } catch (e) {
       AppLog.warn('Error getting $type tracks: $e');
       return ResultHelper.failure(
@@ -536,7 +534,7 @@ class MusicRepositoryImpl implements MusicRepository {
         servers.map((server) => _albumListAlbums(server, type, limit)),
       );
 
-      final albums = [for (final list in perServer) ...list];
+      final albums = _interleave(perServer);
       if (sortByLastModified) {
         albums.sort((a, b) => b.lastModified.compareTo(a.lastModified));
       }
@@ -549,6 +547,14 @@ class MusicRepositoryImpl implements MusicRepository {
       );
     }
   }
+
+  /// Takes one item from each server in turn, so that cutting the result to a
+  /// limit does not leave only the first server's items.
+  static List<T> _interleave<T>(List<List<T>> perServer) => [
+    for (var i = 0; perServer.any((list) => i < list.length); i++)
+      for (final list in perServer)
+        if (i < list.length) list[i],
+  ];
 
   Future<List<Album>> _albumListAlbums(
     MusicServer server,
@@ -934,7 +940,7 @@ class MusicRepositoryImpl implements MusicRepository {
           DateTime.now().difference(_lastDeduplicationUpdate!) >
               const Duration(hours: 1);
 
-      if (shouldUpdate || _duplicateGroupsCache.isEmpty) {
+      if (shouldUpdate) {
         await _updateDuplicateGroups();
       }
 
@@ -1092,8 +1098,9 @@ class MusicRepositoryImpl implements MusicRepository {
     }
   }
 
-  /// Fetches the tracks of a single album, returning an empty list on failure
-  /// so one bad album cannot abort the whole sync.
+  /// Fetches the tracks of a single album, returning the ones already in the
+  /// database on failure: one bad album must not abort the whole sync, and
+  /// returning none made the sync delete them as gone from the server.
   Future<List<Track>> _fetchAlbumTracks(
     MusicServer server,
     String password,
@@ -1110,7 +1117,7 @@ class MusicRepositoryImpl implements MusicRepository {
       );
 
       if (!albumResponse.isSuccess || albumResponse.data == null) {
-        return const [];
+        return await _storedAlbumTracks(album);
       }
 
       // Convert Subsonic songs to domain tracks
@@ -1130,9 +1137,14 @@ class MusicRepositoryImpl implements MusicRepository {
       }).toList();
     } catch (e) {
       AppLog.warn('Failed to fetch tracks for album ${album.id}: $e');
-      return const [];
+      return await _storedAlbumTracks(album);
     }
   }
+
+  Future<List<Track>> _storedAlbumTracks(Album album) async =>
+      (await _localDataSource.getTracksByAlbumId(album.id)).getOrElse(
+        () => throw Exception('stored tracks of ${album.id} unreadable'),
+      );
 
   /// Updates the unified collection and notifies observers
   Future<void> _updateUnifiedCollection() async {

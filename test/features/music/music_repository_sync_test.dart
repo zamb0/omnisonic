@@ -8,6 +8,7 @@ import 'package:omnisonic/core/database/app_database.dart';
 import 'package:omnisonic/core/database/data_sources/local_music_data_source.dart';
 import 'package:omnisonic/core/entities/music_server.dart';
 import 'package:omnisonic/core/entities/server_status.dart';
+import 'package:omnisonic/core/entities/track.dart';
 import 'package:omnisonic/core/errors/result.dart';
 import 'package:omnisonic/core/repositories/server_repository.dart';
 import 'package:omnisonic/core/services/deduplication_engine.dart';
@@ -278,4 +279,66 @@ void main() {
         .timeout(const Duration(seconds: 5));
     expect(after.tracks, isEmpty);
   });
+
+  test('an album that fails to load keeps its tracks', () async {
+    stubAlbums(total: 3);
+    await repository.syncFromServer('server1');
+
+    // The server answers for the lists, then times out on one album.
+    when(
+      apiClient.getAlbum(any, any, 'album1'),
+    ).thenThrow(Exception('timeout'));
+    final result = await repository.syncFromServer('server1');
+
+    expect(result.isSuccess, isTrue);
+    final tracks = await database.musicDao.getTracksByServerId('server1');
+    expect(tracks.map((t) => t.albumId), contains('server1_album1'));
+    expect(tracks, hasLength(3));
+  });
+
+  test('recent albums come from every server, not just the first', () async {
+    final second = testServer(id: 'server2');
+    when(
+      serverRepository.getAllServers(),
+    ).thenAnswer((_) async => ResultHelper.success([server, second]));
+    when(
+      connectionService.getServerPassword('server2'),
+    ).thenAnswer((_) async => ResultHelper.success('password'));
+    stubAlbums(total: 30, pageSize: 20);
+
+    final albums = (await repository.getRecentlyPlayedAlbums()).valueOrNull!;
+    expect(albums, hasLength(20));
+    expect(albums.where((a) => a.serverId == 'server2'), hasLength(10));
+
+    final tracks = (await repository.getRecentlyPlayed(limit: 6)).valueOrNull!;
+    expect(tracks.where((t) => t.serverId == 'server2'), hasLength(3));
+  });
+
+  test('a library without duplicates is only compared once', () async {
+    final engine = _CountingEngine();
+    final repo = MusicRepositoryImpl(
+      localDataSource: LocalMusicDataSource(database),
+      apiClient: apiClient,
+      serverRepository: serverRepository,
+      connectionService: connectionService,
+      deduplicationEngine: engine,
+      sourceSelectionService: MockSourceSelectionService(),
+    );
+    addTearDown(repo.dispose);
+
+    await repo.getDuplicateGroups();
+    await repo.getDuplicateGroups();
+
+    expect(engine.runs, 1);
+  });
+}
+
+class _CountingEngine extends DeduplicationEngine {
+  int runs = 0;
+
+  @override
+  Map<String, List<Track>> detectDuplicates(List<Track> tracks) {
+    runs++;
+    return super.detectDuplicates(tracks);
+  }
 }

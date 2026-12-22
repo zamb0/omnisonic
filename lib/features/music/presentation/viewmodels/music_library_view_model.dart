@@ -433,7 +433,7 @@ class MusicLibraryViewModel extends ChangeNotifier {
       );
     }
 
-    if (tracks.isNotEmpty) return tracks;
+    if (tracks.isNotEmpty) return _withoutCopies(tracks);
 
     final albums = await getArtistAlbums(artistId);
     final fromAlbums = <Track>[];
@@ -441,6 +441,20 @@ class MusicLibraryViewModel extends ChangeNotifier {
       fromAlbums.addAll(await getAlbumTracks(album.id));
     }
     return fromAlbums;
+  }
+
+  /// [tracks] with one copy of those that several servers have.
+  List<Track> _withoutCopies(List<Track> tracks) {
+    final groupOf = {
+      for (final MapEntry(key: group, value: ids)
+          in (_collection?.duplicateGroups ?? const {}).entries)
+        for (final id in ids) id: group,
+    };
+    final seen = <String>{};
+    return [
+      for (final track in tracks)
+        if (seen.add(groupOf[track.id] ?? track.id)) track,
+    ];
   }
 
   /// Gets duplicate groups for deduplication management

@@ -58,6 +58,13 @@ class _FakeServerRepository implements ServerRepository {
   ) async => ResultHelper.success(null);
 
   @override
+  Future<Result<void>> updateServer(MusicServer server) async {
+    servers[servers.indexWhere((s) => s.id == server.id)] = server;
+    _emit();
+    return ResultHelper.success(null);
+  }
+
+  @override
   Future<Result<void>> updateServerStatus(
     String serverId,
     ServerStatus status,
@@ -144,5 +151,32 @@ void main() {
     await viewModel.syncAllServers();
 
     expect(sync.onlineAtSync, [true]);
+  });
+
+  test('a new address re-syncs, so tracks stop using the old one', () async {
+    repository.servers.add(stuck());
+    repository._emit();
+    await pumpEventQueue();
+
+    final saved = await viewModel.updateServer(
+      stuck().copyWith(url: 'http://new.example.com'),
+      newPassword: 'secret',
+    );
+    await Future<void>.delayed(const Duration(milliseconds: 600));
+
+    expect(saved, isTrue);
+    expect(repository.servers.single.url, 'http://new.example.com');
+    expect(sync.onlineAtSync, [true]);
+  });
+
+  test('renaming a server does not sync', () async {
+    repository.servers.add(stuck());
+    repository._emit();
+    await pumpEventQueue();
+
+    await viewModel.updateServer(stuck().copyWith(name: 'Renamed'));
+    await Future<void>.delayed(const Duration(milliseconds: 600));
+
+    expect(sync.onlineAtSync, isEmpty);
   });
 }

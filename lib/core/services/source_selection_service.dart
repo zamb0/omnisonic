@@ -1,6 +1,7 @@
 import '../entities/track.dart';
 import '../entities/audio_quality.dart';
 import '../entities/server_status.dart';
+import '../repositories/offline_repository.dart';
 import '../repositories/server_repository.dart';
 import '../errors/result.dart';
 import '../errors/failures.dart';
@@ -8,9 +9,18 @@ import '../errors/failures.dart';
 /// Service responsible for selecting the best available source for track playback
 class SourceSelectionService {
   final ServerRepository _serverRepository;
+  final OfflineRepository? _offlineRepository;
 
-  SourceSelectionService({required ServerRepository serverRepository})
-    : _serverRepository = serverRepository;
+  SourceSelectionService({
+    required ServerRepository serverRepository,
+    OfflineRepository? offlineRepository,
+  }) : _serverRepository = serverRepository,
+       _offlineRepository = offlineRepository;
+
+  Future<bool> _isDownloaded(Track track) async =>
+      track.isCached ||
+      ((await _offlineRepository?.isTrackCached(track.id))?.valueOrNull ??
+          false);
 
   /// Selects the best available track from a list of duplicate tracks
   /// Based on audio quality, server availability, and other factors
@@ -68,7 +78,7 @@ class SourceSelectionService {
       score += _getQualityScore(track.quality);
 
       // Cached content bonus (0-20 points)
-      if (track.isCached) {
+      if (await _isDownloaded(track)) {
         score += 20.0;
       }
 
@@ -158,11 +168,8 @@ class SourceSelectionService {
   /// Checks if a track is available for playback
   Future<bool> _isTrackAvailable(Track track) async {
     try {
-      // Check if track is cached locally
-      if (track.isCached && track.cachePath != null) {
-        // In a real implementation, you'd check if the file exists
-        return true;
-      }
+      // A downloaded track plays without its server
+      if (await _isDownloaded(track)) return true;
 
       // Check server availability
       final serverResult = await _serverRepository.getServerById(

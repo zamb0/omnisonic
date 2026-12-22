@@ -1,6 +1,7 @@
 import '../../../../core/entities/entities.dart';
 import '../../../../core/errors/errors.dart';
 import '../../../../core/repositories/lyrics_repository.dart';
+import '../../../../core/utils/app_log.dart';
 import '../datasources/lyrics_cache_data_source.dart';
 import '../datasources/lyrics_remote_data_source.dart';
 
@@ -22,16 +23,17 @@ class LyricsRepositoryImpl implements LyricsRepository {
     try {
       LyricsData? data;
 
-      if (preferredSource == LyricsSource.lyricsOvh) {
-        data = await _remote.getLyricsOvh(
-          artist: track.artist,
-          title: track.title,
-        );
-      } else {
-        data = await _remote.getLrclibBySignature(track);
+      if (preferredSource != LyricsSource.lyricsOvh) {
+        try {
+          data = await _remote.getLrclibBySignature(track);
+        } catch (e) {
+          // Down or too slow: the other provider may still have them.
+          if (preferredSource != null) rethrow;
+          AppLog.warn('LRCLIB failed, trying lyrics.ovh: $e');
+        }
       }
 
-      if (data == null && preferredSource == null) {
+      if (data == null && preferredSource != LyricsSource.lrclib) {
         data = await _remote.getLyricsOvh(
           artist: track.artist,
           title: track.title,

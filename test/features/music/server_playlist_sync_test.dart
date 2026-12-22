@@ -121,6 +121,19 @@ void main() {
     });
   });
 
+  test('entries lost locally come back although nothing changed', () async {
+    server.add('p1', 'Mix', ['s1', 's2']);
+    await repository.syncFromServers();
+    // The track went (and its playlist entry with it), then came back.
+    await database.musicDao.deleteTrack('srv1_s2');
+    await database.musicDao.insertTrack(libraryTrack('srv1', 's2'));
+    expect((await stored('srv1_p1'))!.trackIds, ['srv1_s1']);
+
+    await repository.syncFromServers();
+
+    expect((await stored('srv1_p1'))!.trackIds, ['srv1_s1', 'srv1_s2']);
+  });
+
   group('writes', () {
     Future<Playlist> synced(
       String id,

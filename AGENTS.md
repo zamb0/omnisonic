@@ -67,6 +67,8 @@ Both are registered in `injection_container` and wired in `main.dart` via `Multi
 
 `PlaybackService` coordinates `AudioPlayerDataSource`, `AudioServiceHandler` (media notifications), `AudioFocusManager`, and `MprisHandler`. Platform split matters:
 
+- Whether a track is downloaded comes from `OfflineRepository` (`cache_entries` plus the file on disk), not from `Track.isCached`: `AudioPlayerDataSource` plays that file first, then the original stream, then an MP3 transcode for formats the platform cannot decode.
+- A load overtaken by a newer request returns `PlaybackSupersededFailure`: not an error, never fall back or report it.
 - `PlatformAudioPlayer` factory returns `audioplayers` on Linux and `just_audio` everywhere else.
 - `AudioService.init()` is **skipped on Linux** (MPRIS/dbus is used instead) and is wrapped in a 5s timeout in `main.dart` because it can hang on iOS.
 

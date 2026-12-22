@@ -3,6 +3,7 @@ import 'dart:async';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:omnisonic/core/entities/entities.dart';
 import 'package:omnisonic/core/errors/errors.dart';
+import 'package:omnisonic/core/repositories/offline_repository.dart';
 import 'package:omnisonic/core/repositories/playback_repository.dart'
     show PlaybackState, RepeatMode;
 import 'package:omnisonic/features/playback/data/datasources/adaptive_streaming_service.dart';
@@ -15,13 +16,15 @@ import '../../helpers/entity_factories.dart';
 /// records what it was asked to load.
 void main() {
   late _FakePlayer player;
+  late _FakeAdaptiveStreaming adaptive;
   late AudioPlayerDataSource source;
   late List<PlaybackState> states;
 
   setUp(() {
     player = _FakePlayer();
+    adaptive = _FakeAdaptiveStreaming();
     source = AudioPlayerDataSource(
-      adaptiveStreamingService: _FakeAdaptiveStreaming(),
+      adaptiveStreamingService: adaptive,
       audioPlayer: player,
     );
     states = [];
@@ -143,6 +146,127 @@ void main() {
 
     expect(source.getCurrentTrack(), queue.first);
   });
+
+  test('skipping fast lands on the track asked for', () async {
+    final queue = testTracks(8);
+    await source.setQueue(queue);
+    await source.play(queue.first);
+    player.loadTime = const Duration(milliseconds: 5);
+
+    // Each load interrupts the one before, the way just_audio does it.
+    await Future.wait([
+      source.skipToNext(),
+      source.skipToNext(),
+      source.skipToNext(),
+    ]);
+    await Future<void>.delayed(const Duration(milliseconds: 60));
+
+    expect(source.getCurrentTrack(), queue[3]);
+    expect(source.getCurrentState().currentIndex, 3);
+    expect(player.playing, isTrue);
+    expect(states.map((s) => s.error).whereType<String>(), isEmpty);
+  });
+
+  test('a queue replaced while loading does not come back', () async {
+    final old = testTracks(2);
+    final chosen = testTracks(2, serverId: 'server2');
+    player.loadTime = const Duration(milliseconds: 5);
+
+    final first = source.setQueue(old);
+    final second = source.setQueue(chosen);
+
+    expect((await first).failureOrNull, isA<PlaybackSupersededFailure>());
+    expect((await second).isSuccess, isTrue);
+    expect(source.getCurrentTrack(), chosen.first);
+  });
+
+  test('a file is streamed as it is unless quality has to go down', () async {
+    // An Opus file at 160 kbps maps to `low`: asking for "low" turned it
+    // into a 128 kbps MP3 with nothing limiting the quality.
+    await source.setQueue([testTrack(quality: AudioQuality.low)]);
+    expect(Uri.parse(player.urls.last).queryParameters, isEmpty);
+
+    adaptive.recommended = AudioQuality.medium;
+    await source.setQueue([testTrack(quality: AudioQuality.lossless)]);
+    expect(Uri.parse(player.urls.last).queryParameters, {
+      'maxBitRate': '192',
+      'format': 'mp3',
+    });
+  });
+
+  test('a format the platform cannot decode is converted', () async {
+    player.undecodable.add('/stream/server1_t1');
+
+    final result = await source.setQueue([testTrack()]);
+
+    expect(result.isSuccess, isTrue);
+    expect(Uri.parse(player.urls.single).queryParameters['format'], 'mp3');
+  });
+
+  test('a downloaded track plays from its file, else streams', () async {
+    source = AudioPlayerDataSource(
+      adaptiveStreamingService: adaptive,
+      offlineRepository: _FakeDownloads({'server1_t1': '/music/t1.mp3'}),
+      audioPlayer: player,
+    );
+
+    await source.setQueue([testTrack()]);
+    expect(player.loaded, ['/music/t1.mp3']);
+
+    player.failing.add('/music/t1.mp3');
+    await source.setQueue([testTrack()]);
+    expect(player.loaded.last, '/stream/server1_t1');
+  });
+
+  test('a track that failed to load is loaded again by play', () async {
+    final track = testTrack();
+    player.failing.add('/stream/${track.id}');
+    expect((await source.setQueue([track])).isFailure, isTrue);
+
+    player.failing.clear();
+    await source.resume();
+
+    expect(player.loaded, ['/stream/${track.id}']);
+    expect(player.playing, isTrue);
+  });
+
+  test('a queue set while shuffled goes back to its own order', () async {
+    final queue = testTracks(10);
+    await source.setShuffleMode(true);
+    await source.setQueue(queue);
+    await source.play(queue.first);
+
+    await source.setShuffleMode(false);
+
+    expect(ids(source.getCurrentQueue()), ids(queue));
+  });
+
+  test('jumping within a shuffled queue does not reshuffle it', () async {
+    final queue = testTracks(10);
+    await source.setShuffleMode(true);
+    await source.setQueue(queue);
+    final shown = source.getCurrentQueue();
+
+    await source.setQueue(shown, startIndex: 4);
+
+    expect(ids(source.getCurrentQueue()), ids(shown));
+    expect(source.getCurrentTrack(), shown[4]);
+    await source.setShuffleMode(false);
+    expect(ids(source.getCurrentQueue()), ids(queue));
+  });
+
+  test('clearing the queue keeps the current track playing', () async {
+    final queue = testTracks(4);
+    await source.setQueue(queue, startIndex: 1);
+    await source.play(queue[1]);
+
+    await source.clearQueue();
+
+    expect(source.getCurrentQueue(), [queue[1]]);
+    expect(source.getCurrentTrack(), queue[1]);
+    expect(source.getCurrentState().currentIndex, 0);
+    expect(player.playing, isTrue);
+  });
 }
 
 /// Loads by recording the URL; fails URLs in [failing]; [finish] ends the
@@ -150,7 +274,15 @@ void main() {
 class _FakePlayer implements PlatformAudioPlayer {
   /// URL paths, i.e. `/stream/{trackId}` for the test tracks.
   final loaded = <String>[];
+  final urls = <String>[];
+
+  /// How long a load takes; a newer load or a stop interrupts it.
+  Duration loadTime = Duration.zero;
+  int _load = 0;
   final failing = <String>{};
+
+  /// Paths that only load once converted by the server.
+  final undecodable = <String>{};
   final _states = StreamController<PlayerState>.broadcast(sync: true);
   @override
   bool playing = false;
@@ -167,7 +299,14 @@ class _FakePlayer implements PlatformAudioPlayer {
     // The data source adds quality parameters to the track's URL.
     final path = Uri.parse(url).path;
     if (failing.contains(path)) throw Exception('404 for $url');
+    if (undecodable.contains(path) && !url.contains('format=')) {
+      throw Exception('Cannot Open');
+    }
+    final load = ++_load;
+    if (loadTime > Duration.zero) await Future<void>.delayed(loadTime);
+    if (load != _load) throw Exception('Loading interrupted');
     loaded.add(path);
+    urls.add(url);
   }
 
   @override
@@ -180,7 +319,10 @@ class _FakePlayer implements PlatformAudioPlayer {
   Future<void> pause() async => playing = false;
 
   @override
-  Future<void> stop() async => playing = false;
+  Future<void> stop() async {
+    _load++;
+    playing = false;
+  }
 
   @override
   Future<void> seek(Duration position) async {}
@@ -210,13 +352,44 @@ class _FakePlayer implements PlatformAudioPlayer {
   void dispose() => _states.close();
 }
 
+class _FakeDownloads extends Fake implements OfflineRepository {
+  _FakeDownloads(this.files);
+
+  /// File paths by track ID.
+  final Map<String, String> files;
+
+  @override
+  Future<Result<bool>> isTrackCached(String trackId) async =>
+      ResultHelper.success(files.containsKey(trackId));
+
+  @override
+  Future<Result<CacheEntry?>> getCachedEntry(String trackId) async =>
+      ResultHelper.success(
+        CacheEntry(
+          trackId: trackId,
+          filePath: files[trackId]!,
+          fileSize: 1,
+          cachedAt: DateTime(2026),
+          lastAccessed: DateTime(2026),
+          isComplete: true,
+        ),
+      );
+}
+
 class _FakeAdaptiveStreaming implements AdaptiveStreamingService {
+  /// What the network and the user's cap allow.
+  AudioQuality recommended = AudioQuality.ultra;
+
   @override
   Stream<AudioQuality> observeRecommendedQuality() => const Stream.empty();
 
   @override
   Future<Result<AudioQuality>> getOptimalQuality(Track track) async =>
-      ResultHelper.success(track.quality);
+      ResultHelper.success(
+        track.quality.qualityScore < recommended.qualityScore
+            ? track.quality
+            : recommended,
+      );
 
   @override
   void reportBufferingStatus(bool isBuffering) {}

@@ -96,10 +96,12 @@ class AudioPlayerDataSource {
       _adaptiveStreamingService.reportBufferingStatus(isBuffering);
     });
 
-    // Listen to position changes
-    _audioPlayer.positionStream.listen((position) {
-      _updatePlaybackState();
-    });
+    // Play and pause, also when the system does it (a call, headphones
+    // unplugged). The position is deliberately not a reason to publish: it
+    // ticks five times a second, and every state goes to the media session,
+    // which reloads the artwork, and to the whole UI. It has its own stream,
+    // [observePosition].
+    _audioPlayer.playingStream.listen((_) => _updatePlaybackState());
 
     // Listen to duration changes
     _audioPlayer.durationStream.listen((duration) {
@@ -458,7 +460,7 @@ class AudioPlayerDataSource {
   Stream<List<Track>> observeQueue() => _queueController.stream;
 
   /// Gets the current playback state
-  PlaybackState getCurrentState() => _playbackStateController.value;
+  PlaybackState getCurrentState() => _buildState();
 
   /// Gets the current queue
   List<Track> getCurrentQueue() => List.from(_currentQueue);
@@ -591,6 +593,12 @@ class AudioPlayerDataSource {
 
   /// Updates the playback state and notifies listeners
   void _updatePlaybackState() {
+    final error = _pendingError;
+    _pendingError = null;
+    _playbackStateController.add(_buildState(error: error));
+  }
+
+  PlaybackState _buildState({String? error}) {
     final fallbackDuration = _currentTrack?.duration ?? Duration.zero;
     final resolvedDuration =
         (_audioPlayer.duration == null ||
@@ -598,7 +606,7 @@ class AudioPlayerDataSource {
         ? fallbackDuration
         : _audioPlayer.duration!;
 
-    final state = PlaybackState(
+    return PlaybackState(
       isPlaying: _audioPlayer.playing,
       currentTrack: _currentTrack,
       position: _audioPlayer.position,
@@ -608,11 +616,8 @@ class AudioPlayerDataSource {
       repeatMode: _repeatMode,
       shuffleEnabled: _shuffleEnabled,
       volume: _volume,
-      error: _pendingError,
+      error: error,
     );
-    _pendingError = null;
-
-    _playbackStateController.add(state);
   }
 
   /// Handles track completion based on repeat mode
@@ -622,6 +627,7 @@ class AudioPlayerDataSource {
         case RepeatMode.one:
           // Repeat the current track
           await _audioPlayer.seek(Duration.zero);
+          _updatePlaybackState();
           await _audioPlayer.play();
           break;
         case RepeatMode.all:

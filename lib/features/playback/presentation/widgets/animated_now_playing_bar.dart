@@ -1,3 +1,4 @@
+import 'package:flutter/foundation.dart' show ValueListenable;
 import 'package:flutter/material.dart';
 import 'package:provider/provider.dart';
 import 'package:go_router/go_router.dart';
@@ -990,15 +991,48 @@ class _AnimatedNowPlayingBarState extends State<AnimatedNowPlayingBar>
 
 /// The bar's 2 px Aurora progress line: the one part of the phone and tablet
 /// bars that changes with the position, so the only part that listens for it.
-class _LiveProgressLine extends StatelessWidget {
+///
+/// Moves once a second: on a line this thin nobody sees the steps between,
+/// and each one redraws the bar's glass.
+class _LiveProgressLine extends StatefulWidget {
   const _LiveProgressLine();
 
   @override
+  State<_LiveProgressLine> createState() => _LiveProgressLineState();
+}
+
+class _LiveProgressLineState extends State<_LiveProgressLine> {
+  late final ValueListenable<Duration> _position = context
+      .read<PlaybackViewModel>()
+      .positionListenable;
+  late Duration _shown = _position.value;
+
+  @override
+  void initState() {
+    super.initState();
+    _position.addListener(_onPosition);
+  }
+
+  void _onPosition() {
+    if (_position.value.inSeconds == _shown.inSeconds) return;
+    setState(() => _shown = _position.value);
+  }
+
+  @override
+  void dispose() {
+    _position.removeListener(_onPosition);
+    super.dispose();
+  }
+
+  @override
   Widget build(BuildContext context) {
-    final progress = context.select<PlaybackViewModel, double>(
-      (vm) => vm.progress,
+    final duration = context.select<PlaybackViewModel, Duration>(
+      (vm) => vm.duration,
     );
-    return RepaintBoundary(child: AuroraProgressLine(fraction: progress));
+    final fraction = duration > Duration.zero
+        ? (_shown.inMilliseconds / duration.inMilliseconds).clamp(0.0, 1.0)
+        : 0.0;
+    return RepaintBoundary(child: AuroraProgressLine(fraction: fraction));
   }
 }
 

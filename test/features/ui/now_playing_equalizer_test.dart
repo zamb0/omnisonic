@@ -1,3 +1,4 @@
+import 'package:flutter/foundation.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:omnisonic/features/ui/presentation/widgets/now_playing_equalizer.dart';
@@ -74,6 +75,27 @@ void main() {
     await t.pumpWidget(_host(playing: true, reduce: true));
     await t.pump(const Duration(milliseconds: 300));
     expect(_heights(t), [mid, mid, mid]);
+  });
+
+  testWidgets('playing: redraws a few times a second, not every frame', (
+    t,
+  ) async {
+    await t.pumpWidget(_host(playing: true));
+    await t.pump(const Duration(seconds: 1));
+    var changes = 0;
+    var last = _heights(t);
+    for (var ms = 0; ms < 3000; ms += 10) {
+      await t.pump(const Duration(milliseconds: 10));
+      expect(t.binding.transientCallbackCount, 0, reason: 'no ticker');
+      final now = _heights(t);
+      if (!listEquals(now, last)) changes++;
+      last = now;
+    }
+    expect(changes, inInclusiveRange(10, 24));
+
+    await t.pumpWidget(_host(playing: false));
+    await t.pump(const Duration(seconds: 1));
+    expect(t.binding.hasScheduledFrame, isFalse);
   });
 
   testWidgets('announces "Now playing" unless excluded', (t) async {

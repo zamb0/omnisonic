@@ -266,6 +266,11 @@ class HandoffService {
   /// How often the queue is checked while this device plays.
   static const Duration checkEvery = Duration(seconds: 5);
 
+  /// The same while it plays in the background: a check and a save together,
+  /// so that a phone in a pocket can let its radio sleep in between. Not
+  /// longer than [activeSaveEvery], or the others stop seeing it as playing.
+  static const Duration backgroundCheckEvery = activeSaveEvery;
+
   /// How often the queue is saved while this device plays: often enough
   /// that the others can tell it is still playing, and where.
   static const Duration activeSaveEvery = Duration(seconds: 15);
@@ -380,6 +385,7 @@ class HandoffService {
     if (foreground == _foreground) return;
     _foreground = foreground;
     _updateFollowing();
+    _schedule(restart: false);
   }
 
   bool get _shouldFollow => _foreground && !_playing;
@@ -488,8 +494,12 @@ class HandoffService {
   /// Looks at the server now rather than at the next tick (app resumed).
   Future<void> refresh() => _tick(force: true);
 
-  Duration get _checkInterval {
-    if (_playing && _active) return checkEvery;
+  Duration? get _checkInterval {
+    if (_playing && _active) {
+      return _foreground ? checkEvery : backgroundCheckEvery;
+    }
+    // Only for showing what the others play: [refresh] catches up on return.
+    if (!_foreground) return null;
     final remote = _remote.value;
     if (remote != null && remote.isLikelyPlaying(_clock())) {
       return remoteCheckEvery;
@@ -500,11 +510,11 @@ class HandoffService {
   /// (Re)starts the periodic check at the pace the current state needs.
   /// [restart] begins a new period even when the pace is unchanged.
   void _schedule({bool restart = true}) {
-    if (_snapshot == null) {
+    final every = _snapshot == null ? null : _checkInterval;
+    if (every == null) {
       _timer?.cancel();
       return;
     }
-    final every = _checkInterval;
     if (!restart && _timer?.isActive == true && every == _timerEvery) return;
     _timer?.cancel();
     _timerEvery = every;
@@ -517,7 +527,9 @@ class HandoffService {
     try {
       _ticks++;
       if (_active) {
-        final everyServer = force || _ticks % _otherServersEvery == 0;
+        // As often in the background, where ticks are further apart.
+        final everyServer =
+            force || _ticks % (_foreground ? _otherServersEvery : 2) == 0;
         final takenOver = await _checkForTakeover(everyServer: everyServer);
         if (takenOver || !_playing) {
           if (!_active) await _refreshRemote();

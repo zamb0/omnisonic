@@ -36,8 +36,7 @@ class ArtTintBackground extends StatelessWidget {
     final isDark = Theme.of(context).brightness == Brightness.dark;
     final scheme = Theme.of(context).colorScheme;
 
-    // No cover to follow: the Aurora mesh, drifting slowly (still with reduce
-    // motion). Settings, servers, offline and every empty state sit on it,
+    // No cover to follow: the Aurora mesh. Settings, servers, offline and every empty state sit on it,
     // so no screen is a flat canvas when there is no artwork.
     final cover = seed;
     final meshOpacity = (fallbackOpacity ?? (cover == null ? 1.0 : 0.0)).clamp(
@@ -48,10 +47,8 @@ class ArtTintBackground extends StatelessWidget {
     final washes = <Widget>[
       if (cover != null && coverOpacity > 0)
         ..._coverWashes(cover, isDark: isDark, opacity: coverOpacity),
-      // Keyed so its drift carries on through a cross-fade rather than
-      // restarting whenever the washes before it come or go.
-      if (meshOpacity > 0)
-        AuroraMesh(key: _meshKey, drift: true, opacity: meshOpacity),
+      // Keyed so it is not remounted when the washes before it come or go.
+      if (meshOpacity > 0) AuroraMesh(key: _meshKey, opacity: meshOpacity),
     ];
 
     return Stack(

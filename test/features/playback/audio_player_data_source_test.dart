@@ -1,5 +1,6 @@
 import 'dart:async';
 
+import 'package:audio_service/audio_service.dart' show MediaItem;
 import 'package:flutter_test/flutter_test.dart';
 import 'package:omnisonic/core/entities/entities.dart';
 import 'package:omnisonic/core/errors/errors.dart';
@@ -8,6 +9,7 @@ import 'package:omnisonic/core/repositories/playback_repository.dart'
     show PlaybackState, RepeatMode;
 import 'package:omnisonic/features/playback/data/datasources/adaptive_streaming_service.dart';
 import 'package:omnisonic/features/playback/data/datasources/audio_player_data_source.dart';
+import 'package:omnisonic/features/playback/data/datasources/audio_service_handler.dart';
 import 'package:omnisonic/features/playback/data/datasources/platform_audio_player.dart';
 
 import '../../helpers/entity_factories.dart';
@@ -230,6 +232,44 @@ void main() {
     expect(player.playing, isTrue);
   });
 
+  test('the position moving does not publish the whole state', () async {
+    final handler = AudioServiceHandler(audioPlayerDataSource: source);
+    addTearDown(handler.dispose);
+    final queue = testTracks(2);
+    await source.setQueue(queue);
+    await source.play(queue.first);
+    await pumpEventQueue();
+    states.clear();
+    final items = <MediaItem?>[];
+    handler.mediaItem.skip(1).listen(items.add);
+
+    for (var i = 1; i <= 50; i++) {
+      player.moveTo(Duration(milliseconds: 200 * i));
+    }
+    await pumpEventQueue();
+
+    expect(states, isEmpty);
+    // Asked for, it is where the player is now.
+    expect(source.getCurrentState().position, const Duration(seconds: 10));
+
+    // Pausing, here by the system, is published, with the same media item.
+    await player.pause();
+    await pumpEventQueue();
+    expect(states.last.isPlaying, isFalse);
+    expect(states.last.position, const Duration(seconds: 10));
+    expect(items, isEmpty);
+
+    await source.skipToNext();
+    await pumpEventQueue();
+    expect(items.map((item) => item!.id), [queue[1].id]);
+
+    // Stopping clears the platform's copy, so the same track is sent again.
+    await source.stop();
+    await source.play(queue[1]);
+    await pumpEventQueue();
+    expect(items.map((item) => item!.id), [queue[1].id, queue[1].id]);
+  });
+
   test('a queue set while shuffled goes back to its own order', () async {
     final queue = testTracks(10);
     await source.setShuffleMode(true);
@@ -284,8 +324,22 @@ class _FakePlayer implements PlatformAudioPlayer {
   /// Paths that only load once converted by the server.
   final undecodable = <String>{};
   final _states = StreamController<PlayerState>.broadcast(sync: true);
+  final _playing = StreamController<bool>.broadcast(sync: true);
+  final _positions = StreamController<Duration>.broadcast(sync: true);
+  bool _isPlaying = false;
+
   @override
-  bool playing = false;
+  bool get playing => _isPlaying;
+  set playing(bool value) {
+    if (value == _isPlaying) return;
+    _isPlaying = value;
+    _playing.add(value);
+  }
+
+  void moveTo(Duration position) {
+    this.position = position;
+    _positions.add(position);
+  }
 
   Future<void> finish() async {
     _states.add(PlayerState.completed);
@@ -331,10 +385,10 @@ class _FakePlayer implements PlatformAudioPlayer {
   Future<void> setVolume(double volume) async {}
 
   @override
-  Stream<bool> get playingStream => const Stream.empty();
+  Stream<bool> get playingStream => _playing.stream;
 
   @override
-  Stream<Duration> get positionStream => const Stream.empty();
+  Stream<Duration> get positionStream => _positions.stream;
 
   @override
   Stream<Duration?> get durationStream => const Stream.empty();
@@ -343,7 +397,7 @@ class _FakePlayer implements PlatformAudioPlayer {
   Stream<PlayerState> get playerStateStream => _states.stream;
 
   @override
-  Duration get position => Duration.zero;
+  Duration position = Duration.zero;
 
   @override
   Duration? get duration => null;

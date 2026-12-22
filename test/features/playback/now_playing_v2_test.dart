@@ -43,17 +43,15 @@ void main() {
     ('desktop', TestSizes.desktop),
   ]) {
     group(name, () {
-      testWidgets(
-        'rests on the tint background; no cover tint, the drifting mesh',
-        (t) async {
-          await pumpPlayer(t, size: size);
-          expect(find.byType(ArtTintBackground), findsOneWidget);
-          // The test cover has no colour to extract, so the background is the
-          // fallback mesh — and the player does not stack a second one on it.
-          final mesh = t.widget<AuroraMesh>(find.byType(AuroraMesh));
-          expect(mesh.drift, isTrue);
-        },
-      );
+      testWidgets('rests on the tint background; no cover tint, the mesh', (
+        t,
+      ) async {
+        await pumpPlayer(t, size: size);
+        expect(find.byType(ArtTintBackground), findsOneWidget);
+        // The test cover has no colour to extract, so the background is the
+        // fallback mesh — and the player does not stack a second one on it.
+        expect(find.byType(AuroraMesh), findsOneWidget);
+      });
 
       test('the mesh over a cover tint is 30 %', () {
         expect(FullScreenPlayer.meshOpacity, 0.3);

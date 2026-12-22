@@ -165,7 +165,7 @@ class _FullScreenPlayerState extends State<FullScreenPlayer> with ArtTintMixin {
                             fit: StackFit.expand,
                             children: [
                               // Without a cover tint the background already
-                              // is the (drifting) mesh: do not double it.
+                              // is the mesh: do not double it.
                               Positioned.fill(
                                 child: AnimatedSwitcher(
                                   duration: AnimationUtils.adjustedDuration(

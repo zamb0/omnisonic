@@ -307,7 +307,7 @@ class GlassPanel extends StatelessWidget {
 ///
 /// Dark theme only, at 4 % white: on Pearl glass a white sheen has nothing to
 /// lift and reads as a smear. It does not move — the motion rules allow no
-/// decorative loops besides the live equalizer and the Aurora drift, and a
+/// decorative loops besides the live equalizer, and a
 /// sweep crossing the player bar every few seconds was exactly that.
 ///
 /// Purely decorative and [IgnorePointer]-wrapped, so it can be stacked over

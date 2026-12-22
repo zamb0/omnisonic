@@ -135,7 +135,12 @@ class BleHandoffTransport implements HandoffTransport {
   StreamSubscription<Uint8List>? _followNotifications;
   StreamSubscription<bool>? _followConnection;
   Timer? _followRetry;
-  static const Duration _followRetryAfter = Duration(seconds: 15);
+
+  /// How long until the next search for a playing device: each one that finds
+  /// nothing doubles the wait, since scanning is what costs battery.
+  static const Duration _firstFollowRetry = Duration(seconds: 15);
+  static const Duration _maxFollowRetry = Duration(minutes: 1);
+  Duration _followRetryAfter = _firstFollowRetry;
   List<HandoffKey> _keys = const [];
 
   /// The account keys messages are checked against (set by [start]).
@@ -316,6 +321,7 @@ class BleHandoffTransport implements HandoffTransport {
     if (following == _following) return;
     _following = following;
     if (following) {
+      _followRetryAfter = _firstFollowRetry;
       unawaited(_follow());
     } else {
       _followRetry?.cancel();
@@ -338,6 +344,7 @@ class BleHandoffTransport implements HandoffTransport {
     try {
       await UniversalBle.connect(device, timeout: _connectTimeout);
       _followed = device;
+      _followRetryAfter = _firstFollowRetry;
       _followConnection = UniversalBle.connectionStream(device).listen((up) {
         if (!up) unawaited(_lost());
       });
@@ -429,6 +436,8 @@ class BleHandoffTransport implements HandoffTransport {
     _followRetry?.cancel();
     if (!_following) return;
     _followRetry = Timer(_followRetryAfter, () => unawaited(_follow()));
+    final next = _followRetryAfter * 2;
+    _followRetryAfter = next < _maxFollowRetry ? next : _maxFollowRetry;
   }
 
   Future<void> _unfollow() async {

@@ -22,6 +22,20 @@ void main() {
       expect(server.status, ServerStatus.online);
     });
 
+    test('keeps the brackets of an IPv6 address', () {
+      final server = MusicServer(
+        id: 'server1',
+        name: 'Test Server',
+        url: 'http://[2001:db8::1]:4533/',
+        username: 'testuser',
+        status: ServerStatus.online,
+        createdAt: DateTime(2026),
+        lastSync: DateTime(2026),
+      );
+
+      expect(server.apiUrl, 'http://[2001:db8::1]:4533/rest');
+    });
+
     test('should support equality comparison', () {
       final now = DateTime.now();
       final server1 = MusicServer(

@@ -28,31 +28,6 @@ class Artist extends Equatable {
     return id.isNotEmpty && name.isNotEmpty && serverId.isNotEmpty;
   }
 
-  /// Returns a similarity score with another artist for deduplication
-  double similarityScore(Artist other) {
-    if (id == other.id && serverId == other.serverId) return 1.0;
-
-    double score = 0.0;
-
-    // Name similarity (most important)
-    if (_normalizeString(name) == _normalizeString(other.name)) {
-      score += 0.8;
-    }
-
-    // MusicBrainz ID match (if available)
-    if (musicBrainzId != null &&
-        other.musicBrainzId != null &&
-        musicBrainzId == other.musicBrainzId) {
-      score += 0.2;
-    }
-
-    return score;
-  }
-
-  String _normalizeString(String input) {
-    return input.toLowerCase().trim().replaceAll(RegExp(r'[^\w\s]'), '');
-  }
-
   /// Creates a copy of this artist with updated fields
   Artist copyWith({
     String? id,

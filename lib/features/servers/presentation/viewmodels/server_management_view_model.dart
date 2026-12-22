@@ -271,7 +271,9 @@ class ServerManagementViewModel extends ChangeNotifier {
         if (connection == null) return false;
       }
 
-      final result = await _serverRepository.updateServer(server);
+      final result = await _serverRepository.updateServer(
+        needsTest ? server.copyWith(status: ServerStatus.online) : server,
+      );
       if (result.isLeft()) {
         _actionError = describeFailure(
           result.fold((f) => f, (_) => throw StateError('unreachable')),
@@ -291,6 +293,8 @@ class ServerManagementViewModel extends ChangeNotifier {
           return false;
         }
       }
+      // Stream and cover URLs are stored with the address and credentials.
+      if (needsTest) _triggerAutoSync(server.id);
       return true;
     } catch (e) {
       AppLog.error('Updating a server failed: $e');

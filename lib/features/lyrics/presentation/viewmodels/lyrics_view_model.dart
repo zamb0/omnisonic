@@ -37,6 +37,7 @@ class LyricsViewModel extends ChangeNotifier {
     if (track?.id == _track?.id) return;
 
     _track = track;
+    _isLoading = false;
     _lyrics = null;
     _override = null;
     _searchResults = [];
@@ -48,15 +49,15 @@ class LyricsViewModel extends ChangeNotifier {
     }
 
     final preferredResult = await _lyricsRepository.getPreferredSource();
-    _preferredSource = preferredResult.valueOrNull;
-
     final overrideResult = await _lyricsRepository.getOverride(track.id);
-    _override = overrideResult.valueOrNull;
-
     final offsetResult = await _lyricsRepository.getOffsetMs(track.id);
-    _offsetMs = offsetResult.valueOrNull ?? 0;
-
     final cachedResult = await _lyricsRepository.getCachedLyrics(track.id);
+    // Skipped meanwhile: the newer call sets its own track up.
+    if (_track?.id != track.id) return;
+
+    _preferredSource = preferredResult.valueOrNull;
+    _override = overrideResult.valueOrNull;
+    _offsetMs = offsetResult.valueOrNull ?? 0;
     _lyrics = cachedResult.valueOrNull;
 
     notifyListeners();
@@ -149,7 +150,8 @@ class LyricsViewModel extends ChangeNotifier {
   }
 
   Future<void> _loadLyrics({bool forceRefresh = false}) async {
-    if (_track == null) return;
+    final track = _track;
+    if (track == null) return;
 
     _isLoading = true;
     _errorMessage = null;
@@ -161,7 +163,7 @@ class LyricsViewModel extends ChangeNotifier {
       result = await _lyricsRepository.getLyricsById(
         _override!.source,
         _override!.id,
-        _track!,
+        track,
       );
     } else if (!forceRefresh && _lyrics != null) {
       _isLoading = false;
@@ -169,11 +171,12 @@ class LyricsViewModel extends ChangeNotifier {
       return;
     } else {
       result = await _lyricsRepository.getBestLyrics(
-        _track!,
+        track,
         preferredSource: _preferredSource,
       );
     }
 
+    if (_track?.id != track.id) return;
     _isLoading = false;
 
     result.fold(

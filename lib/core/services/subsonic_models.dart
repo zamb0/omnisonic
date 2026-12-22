@@ -145,6 +145,8 @@ class AlbumsResponse {
 /// Artists list response
 @JsonSerializable()
 class ArtistsResponse {
+  /// Omitted by some servers when the library is empty.
+  @JsonKey(defaultValue: <SubsonicArtistIndex>[])
   final List<SubsonicArtistIndex> index;
 
   const ArtistsResponse({required this.index});
@@ -160,6 +162,9 @@ class ArtistsResponse {
 class AlbumResponse {
   final String id;
   final String name;
+
+  /// Optional in the API: absent on albums without an artist tag.
+  @JsonKey(defaultValue: 'Unknown Artist')
   final String artist;
   final String? artistId;
   @JsonKey(fromJson: _parseIntFromDynamic)
@@ -207,6 +212,9 @@ class AlbumResponse {
 class SubsonicAlbum {
   final String id;
   final String name;
+
+  /// Optional in the API: absent on albums without an artist tag.
+  @JsonKey(defaultValue: 'Unknown Artist')
   final String artist;
   final String? artistId;
   final String? coverArt;
@@ -277,6 +285,7 @@ class SubsonicAlbum {
 @JsonSerializable()
 class SubsonicArtistIndex {
   final String name;
+  @JsonKey(defaultValue: <SubsonicArtist>[])
   final List<SubsonicArtist> artist;
 
   const SubsonicArtistIndex({required this.name, required this.artist});
@@ -622,6 +631,8 @@ class Genre {
 /// Genres list response
 @JsonSerializable()
 class GenresResponse {
+  /// Omitted by some servers when there are no genres.
+  @JsonKey(defaultValue: <Genre>[])
   final List<Genre> genre;
 
   const GenresResponse({required this.genre});

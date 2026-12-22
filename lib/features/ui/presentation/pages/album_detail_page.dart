@@ -630,7 +630,7 @@ class _AlbumDetailPageState extends State<AlbumDetailPage>
         .where(
           (a) =>
               a.artist == _album.artist &&
-              _albumGroupKey(a) != _albumGroupKey(_album),
+              albumGroupKey(a) != albumGroupKey(_album),
         )
         .toList();
     if (rawOthers.isEmpty) return const SizedBox.shrink();
@@ -1037,9 +1037,9 @@ class _AlbumDetailPageState extends State<AlbumDetailPage>
 
   List<Album> _resolveAlbumVariants() {
     final libraryViewModel = context.read<MusicLibraryViewModel>();
-    final key = _albumGroupKey(_album);
+    final key = albumGroupKey(_album);
     final variants = libraryViewModel.albums
-        .where((album) => _albumGroupKey(album) == key)
+        .where((album) => albumGroupKey(album) == key)
         .toList();
 
     if (variants.every((album) => album.id != _album.id)) {
@@ -1056,17 +1056,6 @@ class _AlbumDetailPageState extends State<AlbumDetailPage>
     });
 
     return variants;
-  }
-
-  String _albumGroupKey(Album album) {
-    final title = _normalizeAlbumKey(album.title);
-    final artist = album.artist; // Exact match for artist
-    final year = album.year?.toString() ?? '';
-    return '$title|$artist|$year';
-  }
-
-  String _normalizeAlbumKey(String input) {
-    return input.toLowerCase().trim().replaceAll(RegExp(r'[^\w\s]'), '');
   }
 
   String _getServerNameForAlbum(BuildContext context, Album album) =>

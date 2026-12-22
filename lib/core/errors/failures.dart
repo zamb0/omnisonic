@@ -67,6 +67,14 @@ class PlaybackFailure extends Failure {
   const PlaybackFailure(super.message, [super.code]);
 }
 
+/// The request was overtaken by a newer one while its track was loading: not
+/// an error, and nothing to retry.
+class PlaybackSupersededFailure extends PlaybackFailure {
+  const PlaybackSupersededFailure([
+    super.message = 'Another track was requested',
+  ]);
+}
+
 /// Unknown/unexpected failures
 class UnknownFailure extends Failure {
   const UnknownFailure(super.message, [super.code]);

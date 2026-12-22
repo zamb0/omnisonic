@@ -56,6 +56,39 @@ void main() {
     expect(playback.queues.last.first, copy);
     expect(playback.played, [copy]);
   });
+
+  test('a downloaded track plays while its server is offline', () async {
+    final downloaded = testTrack(id: 'off_t1', serverId: 'off');
+    // Source selection only returns copies that can play.
+    music.best = downloaded;
+    useCase = PlayTrackUseCase(
+      playback,
+      music,
+      _FakeServers([testServer(id: 'off', status: ServerStatus.offline)]),
+    );
+
+    final result = await useCase(
+      PlayTrackParams(track: downloaded, queue: [downloaded]),
+    );
+
+    expect(result.isSuccess, isTrue);
+    expect(playback.played, [downloaded]);
+  });
+
+  test('a request overtaken by a newer one is dropped quietly', () async {
+    music.best = original;
+    music.fallback = copy;
+    playback.superseded = true;
+
+    final result = await useCase(
+      PlayTrackParams(track: original, queue: [original, other]),
+    );
+
+    expect(result.isSuccess, isTrue);
+    // No fallback either: that would stop the newer track.
+    expect(playback.queues, hasLength(1));
+    expect(playback.played, isEmpty);
+  });
 }
 
 class _FakePlayback implements PlaybackRepository {
@@ -63,6 +96,7 @@ class _FakePlayback implements PlaybackRepository {
 
   /// Servers whose tracks fail to load.
   final Set<String> unreachable;
+  bool superseded = false;
   final queues = <List<Track>>[];
   final played = <Track>[];
 
@@ -72,6 +106,9 @@ class _FakePlayback implements PlaybackRepository {
     int startIndex = 0,
   }) async {
     queues.add(List.of(tracks));
+    if (superseded) {
+      return ResultHelper.failure(const PlaybackSupersededFailure());
+    }
     // Setting a queue loads its current track.
     if (unreachable.contains(tracks[startIndex].serverId)) {
       return ResultHelper.failure(const PlaybackFailure('unreachable'));

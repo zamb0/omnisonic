@@ -39,34 +39,6 @@ class Album extends Equatable {
         serverId.isNotEmpty;
   }
 
-  /// Returns a similarity score with another album for deduplication
-  double similarityScore(Album other) {
-    if (id == other.id && serverId == other.serverId) return 1.0;
-
-    double score = 0.0;
-
-    // Title similarity (most important)
-    if (_normalizeString(title) == _normalizeString(other.title)) {
-      score += 0.5;
-    }
-
-    // Artist similarity
-    if (_normalizeString(artist) == _normalizeString(other.artist)) {
-      score += 0.3;
-    }
-
-    // Year similarity
-    if (year != null && other.year != null && year == other.year) {
-      score += 0.2;
-    }
-
-    return score;
-  }
-
-  String _normalizeString(String input) {
-    return input.toLowerCase().trim().replaceAll(RegExp(r'[^\w\s]'), '');
-  }
-
   /// Creates a copy of this album with updated fields
   Album copyWith({
     String? id,

@@ -127,11 +127,6 @@ extension GetItInjectableX on _i174.GetIt {
     );
     gh.lazySingleton<_i691.DeviceIdentity>(() => _i691.DeviceIdentity());
     gh.lazySingleton<_i895.Connectivity>(() => connectivityModule.connectivity);
-    gh.lazySingleton<_i516.AudioPlayerDataSource>(
-      () => appModule.audioPlayerDataSource(
-        gh<_i1002.AdaptiveStreamingService>(),
-      ),
-    );
     gh.lazySingleton<_i91.LyricsRemoteDataSource>(
       () => appModule.lyricsRemoteDataSource(gh<_i361.Dio>()),
     );
@@ -164,6 +159,12 @@ extension GetItInjectableX on _i174.GetIt {
         gh<_i218.DownloadManager>(),
         gh<_i868.CacheManager>(),
         gh<_i959.OfflineLocalDataSource>(),
+      ),
+    );
+    gh.lazySingleton<_i516.AudioPlayerDataSource>(
+      () => appModule.audioPlayerDataSource(
+        gh<_i1002.AdaptiveStreamingService>(),
+        gh<_i763.OfflineRepository>(),
       ),
     );
     gh.lazySingleton<_i463.AudioFocusManager>(
@@ -213,14 +214,17 @@ extension GetItInjectableX on _i174.GetIt {
         gh<_i296.ServerRepository>(),
       ),
     );
+    gh.lazySingleton<_i759.SourceSelectionService>(
+      () => appModule.sourceSelectionService(
+        gh<_i296.ServerRepository>(),
+        gh<_i763.OfflineRepository>(),
+      ),
+    );
     gh.lazySingleton<_i835.ServerPlaylistDataSource>(
       () => _i835.ServerPlaylistDataSource(
         gh<_i79.SubsonicApiClient>(),
         gh<_i296.ServerRepository>(),
       ),
-    );
-    gh.lazySingleton<_i759.SourceSelectionService>(
-      () => appModule.sourceSelectionService(gh<_i296.ServerRepository>()),
     );
     gh.lazySingleton<_i931.HandoffService>(
       () => _i931.HandoffService(

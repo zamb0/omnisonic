@@ -432,6 +432,7 @@ class PlaybackViewModel extends ChangeNotifier {
         remote.queue,
         startIndex: remote.index,
       );
+      if (result.failureOrNull is PlaybackSupersededFailure) return;
       if (result.isFailure) {
         _setError(
           describeFailure(result.failureOrNull!, action: 'continue here'),
@@ -784,6 +785,7 @@ class PlaybackViewModel extends ChangeNotifier {
       tracks,
       startIndex: startIndex,
     );
+    if (result.failureOrNull is PlaybackSupersededFailure) return;
     result.fold(
       (failure) => _setError(describeFailure(failure, action: 'set queue')),
       (_) => AppLog.info('Queue set with ${tracks.length} tracks'),
@@ -841,7 +843,7 @@ class PlaybackViewModel extends ChangeNotifier {
     await insertInQueue(track, newIndex);
   }
 
-  /// Clears the entire queue
+  /// Clears the queue, except for the current track
   Future<void> clearQueue() async {
     final result = await _playbackRepository.clearQueue();
     result.fold(
@@ -953,6 +955,11 @@ class PlaybackViewModel extends ChangeNotifier {
   /// for these so a double tap cannot send two opposing requests.
   final Set<String> _pendingFavorites = {};
 
+  /// Whether [track] is a favorite, including a change just made here that
+  /// the list showing [track] does not know about yet.
+  bool isFavorite(Track track) =>
+      _starredOverrides[track.id] ?? track.isStarred;
+
   /// Whether a favorite toggle for [trackId] is still waiting on its server.
   bool isFavoritePending(String trackId) => _pendingFavorites.contains(trackId);
 
@@ -964,7 +971,7 @@ class PlaybackViewModel extends ChangeNotifier {
   Future<void> toggleFavorite(Track track) async {
     if (_pendingFavorites.contains(track.id)) return;
 
-    final target = !track.isStarred;
+    final target = !isFavorite(track);
     _pendingFavorites.add(track.id);
     _applyStarred(track.id, target);
     notifyListeners();
@@ -979,7 +986,7 @@ class PlaybackViewModel extends ChangeNotifier {
     }
 
     try {
-      await _database.musicDao.updateTrack(track.copyWith(isStarred: target));
+      await _database.musicDao.updateTrackFeedback(track.id, isStarred: target);
     } catch (e) {
       // The server is the source of truth; a stale local row is fixed by the
       // next sync, so this is not worth surfacing.
@@ -1050,8 +1057,8 @@ class PlaybackViewModel extends ChangeNotifier {
       _starredOverrides.isNotEmpty || _ratingOverrides.isNotEmpty;
 
   Track _withStarOverride(Track track) {
-    final starred = _starredOverrides[track.id] ?? track.isStarred;
-    final rating = _ratingOverrides[track.id] ?? track.rating;
+    final starred = isFavorite(track);
+    final rating = ratingOf(track);
     if (starred == track.isStarred && rating == track.rating) return track;
     return track.copyWith(isStarred: starred, rating: rating);
   }
@@ -1091,7 +1098,7 @@ class PlaybackViewModel extends ChangeNotifier {
     }
 
     try {
-      await _database.musicDao.updateTrack(track.copyWith(rating: target));
+      await _database.musicDao.updateTrackFeedback(track.id, rating: target);
     } catch (e) {
       // The next sync brings the server's rating back anyway.
       AppLog.warn('Failed to update track rating in local database: $e');

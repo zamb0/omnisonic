@@ -61,40 +61,6 @@ class Track extends Equatable {
         streamUrl.isNotEmpty;
   }
 
-  /// Returns a similarity score with another track for deduplication
-  double similarityScore(Track other) {
-    if (id == other.id && serverId == other.serverId) return 1.0;
-
-    double score = 0.0;
-
-    // Title similarity (most important)
-    if (_normalizeString(title) == _normalizeString(other.title)) {
-      score += 0.4;
-    }
-
-    // Artist similarity
-    if (_normalizeString(artist) == _normalizeString(other.artist)) {
-      score += 0.3;
-    }
-
-    // Album similarity
-    if (_normalizeString(album) == _normalizeString(other.album)) {
-      score += 0.2;
-    }
-
-    // Duration similarity (within 5 seconds)
-    final durationDiff = (duration.inSeconds - other.duration.inSeconds).abs();
-    if (durationDiff <= 5) {
-      score += 0.1;
-    }
-
-    return score;
-  }
-
-  String _normalizeString(String input) {
-    return input.toLowerCase().trim().replaceAll(RegExp(r'[^\w\s]'), '');
-  }
-
   /// Creates a copy of this track with updated fields
   Track copyWith({
     String? id,

@@ -88,8 +88,10 @@ Future<void> showTrackActions(
         (context) => showAddToPlaylistSheet(context, track),
       ),
       MediaAction(
-        track.isStarred ? 'Remove from favorites' : 'Add to favorites',
-        track.isStarred
+        playback.isFavorite(track)
+            ? 'Remove from favorites'
+            : 'Add to favorites',
+        playback.isFavorite(track)
             ? OmnisonicIcons.favorite
             : OmnisonicIcons.favoriteOutline,
         (_) => playback.toggleFavorite(track),

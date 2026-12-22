@@ -107,7 +107,11 @@ abstract class AppModule {
   @lazySingleton
   SourceSelectionService sourceSelectionService(
     ServerRepository serverRepository,
-  ) => SourceSelectionService(serverRepository: serverRepository);
+    OfflineRepository offlineRepository,
+  ) => SourceSelectionService(
+    serverRepository: serverRepository,
+    offlineRepository: offlineRepository,
+  );
 
   // Playback components
   @lazySingleton
@@ -117,8 +121,11 @@ abstract class AppModule {
   @lazySingleton
   AudioPlayerDataSource audioPlayerDataSource(
     AdaptiveStreamingService adaptiveStreamingService,
-  ) =>
-      AudioPlayerDataSource(adaptiveStreamingService: adaptiveStreamingService);
+    OfflineRepository offlineRepository,
+  ) => AudioPlayerDataSource(
+    adaptiveStreamingService: adaptiveStreamingService,
+    offlineRepository: offlineRepository,
+  );
 
   @lazySingleton
   MediaLibraryBrowser mediaLibraryBrowser(

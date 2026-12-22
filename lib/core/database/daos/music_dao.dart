@@ -198,7 +198,7 @@ class MusicDao extends DatabaseAccessor<AppDatabase> with _$MusicDaoMixin {
     final query = select(tracksTable);
 
     if (genre != null) {
-      query.where((tbl) => tbl.genre.lower().equals(genre.toLowerCase()));
+      query.where((tbl) => _matches(tbl.genre, _ignoringCase(genre)));
     }
     if (year != null) {
       query.where((tbl) => tbl.year.equals(year));
@@ -235,9 +235,8 @@ class MusicDao extends DatabaseAccessor<AppDatabase> with _$MusicDaoMixin {
 
   /// Inserts [tracks], updating the rows that already exist.
   ///
-  /// `isCached`, `cachePath` and `isStarred` are deliberately left alone: they
-  /// describe local state that the freshly mapped remote track knows nothing
-  /// about, so overwriting them would drop downloads and stars on every sync.
+  /// `isCached` and `cachePath` are deliberately left alone: they describe
+  /// local state that the freshly mapped remote track knows nothing about.
   Future<void> upsertTracks(List<Track> tracks) async {
     await batch((batch) {
       for (final track in tracks) {
@@ -270,8 +269,9 @@ class MusicDao extends DatabaseAccessor<AppDatabase> with _$MusicDaoMixin {
       genre: Value(track.genre),
       fileSize: Value(track.fileSize),
       coverArtUrl: Value(track.coverArtUrl),
-      // Ratings are only ever set on the server (see setTrackRating), so its
-      // value is the current one, unlike stars and downloads.
+      // Stars and ratings are only ever set on the server, so its values are
+      // the current ones, unlike downloads.
+      isStarred: Value(track.isStarred),
       rating: Value(track.rating),
     );
   }
@@ -298,6 +298,21 @@ class MusicDao extends DatabaseAccessor<AppDatabase> with _$MusicDaoMixin {
 
   Future<void> updateTrack(Track track) async {
     await update(tracksTable).replace(_trackToCompanion(track));
+  }
+
+  /// Updates only the star or the rating: writing the whole row from a list's
+  /// older copy of the track would undo other changes.
+  Future<void> updateTrackFeedback(
+    String trackId, {
+    bool? isStarred,
+    int? rating,
+  }) async {
+    await (update(tracksTable)..where((tbl) => tbl.id.equals(trackId))).write(
+      TracksTableCompanion(
+        isStarred: Value.absentIfNull(isStarred),
+        rating: Value.absentIfNull(rating),
+      ),
+    );
   }
 
   Future<void> updateTrackCacheStatus(
@@ -484,23 +499,45 @@ class MusicDao extends DatabaseAccessor<AppDatabase> with _$MusicDaoMixin {
   // Search operations
   /// Cap on how many rows a search returns.
   ///
-  /// A substring LIKE cannot use an index, so every search is a full table
+  /// A substring match cannot use an index, so every search is a full table
   /// scan; without a limit, a one-letter query materializes the whole library
   /// on the UI isolate.
   static const int defaultSearchLimit = 200;
+
+  /// A GLOB pattern matching [text] literally, in any case.
+  ///
+  /// SQLite's `lower()` and `LIKE` only fold ASCII, so "группа" did not find
+  /// "Группа"; spelling out both cases works for every script.
+  static String _ignoringCase(String text) {
+    final pattern = StringBuffer();
+    for (final rune in text.runes) {
+      final char = String.fromCharCode(rune);
+      final lower = char.toLowerCase();
+      final upper = char.toUpperCase();
+      if (lower != upper) {
+        pattern.write('[$char$lower$upper]');
+      } else {
+        pattern.write('*?['.contains(char) ? '[$char]' : char);
+      }
+    }
+    return pattern.toString();
+  }
+
+  static Expression<bool> _matches(Expression<String> column, String pattern) =>
+      FunctionCallExpression<bool>('glob', [Variable(pattern), column]);
 
   Future<List<Track>> searchTracks(
     String query, {
     int limit = defaultSearchLimit,
   }) async {
-    final normalizedQuery = '%${query.toLowerCase()}%';
+    final pattern = '*${_ignoringCase(query)}*';
     final data =
         await (select(tracksTable)
               ..where(
                 (tbl) =>
-                    tbl.title.lower().like(normalizedQuery) |
-                    tbl.artist.lower().like(normalizedQuery) |
-                    tbl.album.lower().like(normalizedQuery),
+                    _matches(tbl.title, pattern) |
+                    _matches(tbl.artist, pattern) |
+                    _matches(tbl.album, pattern),
               )
               ..limit(limit))
             .get();
@@ -511,13 +548,13 @@ class MusicDao extends DatabaseAccessor<AppDatabase> with _$MusicDaoMixin {
     String query, {
     int limit = defaultSearchLimit,
   }) async {
-    final normalizedQuery = '%${query.toLowerCase()}%';
+    final pattern = '*${_ignoringCase(query)}*';
     final data =
         await (select(albumsTable)
               ..where(
                 (tbl) =>
-                    tbl.title.lower().like(normalizedQuery) |
-                    tbl.artist.lower().like(normalizedQuery),
+                    _matches(tbl.title, pattern) |
+                    _matches(tbl.artist, pattern),
               )
               ..limit(limit))
             .get();
@@ -528,10 +565,10 @@ class MusicDao extends DatabaseAccessor<AppDatabase> with _$MusicDaoMixin {
     String query, {
     int limit = defaultSearchLimit,
   }) async {
-    final normalizedQuery = '%${query.toLowerCase()}%';
+    final pattern = '*${_ignoringCase(query)}*';
     final data =
         await (select(artistsTable)
-              ..where((tbl) => tbl.name.lower().like(normalizedQuery))
+              ..where((tbl) => _matches(tbl.name, pattern))
               ..limit(limit))
             .get();
     return data.map(_artistFromData).toList();

@@ -1,6 +1,7 @@
 import '../entities/album.dart';
 import '../entities/artist.dart';
 import 'album_grouping.dart';
+import 'text_normalizer.dart';
 
 /// Result of [dedupeArtists]: one representative per artist name, plus the
 /// IDs of every per-server copy it stands for, keyed by representative ID.
@@ -13,8 +14,7 @@ typedef ArtistDedupeResult = ({
 ///
 /// Albums were already deduplicated across servers, artists were not: an
 /// artist on two servers showed up twice, each with half the discography.
-String artistGroupKey(String name) =>
-    name.toLowerCase().trim().replaceAll(RegExp(r'[^\w\s]'), '');
+String artistGroupKey(String name) => normalizeForMatch(name);
 
 /// Collapses same-artist-on-multiple-servers copies into one.
 ///

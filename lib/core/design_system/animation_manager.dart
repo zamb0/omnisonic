@@ -52,6 +52,9 @@ class AnimationManager {
   static Duration equalizerBarDuration(int index) =>
       Duration(milliseconds: 400 + index * 50);
 
+  /// How often the equalizer's bars move: steps, not every frame.
+  static const Duration equalizerStep = Duration(milliseconds: 150);
+
   // ---------------------------------------------------------------------
   // Stagger
   // ---------------------------------------------------------------------

@@ -24,6 +24,10 @@ class AudioServiceHandler extends BaseAudioHandler
   /// Serves the browse tree to Android Auto; null disables browsing.
   final MediaLibraryBrowser? _browser;
   late StreamSubscription<PlaybackState> _playbackStateSubscription;
+
+  /// The track last sent to the media session. Sending it again makes the
+  /// platform reload its artwork and rebuild the notification.
+  Track? _sentTrack;
   late StreamSubscription<List<Track>> _queueSubscription;
 
   void _init() {
@@ -214,9 +218,11 @@ class AudioServiceHandler extends BaseAudioHandler
     );
 
     // Update media item if there's a current track
-    if (state.currentTrack != null) {
-      final mediaItem = _trackToMediaItem(state.currentTrack!);
-      this.mediaItem.add(mediaItem);
+    final track = state.currentTrack;
+    if (track != _sentTrack) {
+      // Forgotten on stop, which clears the platform's copy as well.
+      _sentTrack = track;
+      if (track != null) mediaItem.add(_trackToMediaItem(track));
     }
   }
 

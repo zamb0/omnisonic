@@ -133,6 +133,38 @@ void main() {
     expect(handoff.isActive, isFalse);
   });
 
+  testWidgets('in the background it asks the server less, or not at all', (
+    tester,
+  ) async {
+    Future<int> checksIn(Duration span) async {
+      final before = tracking.checks;
+      for (var s = 0; s < span.inSeconds; s++) {
+        time = time.add(const Duration(seconds: 1));
+        await tester.pump(const Duration(seconds: 1));
+      }
+      return tracking.checks - before;
+    }
+
+    await handoff.localPlaybackStarted();
+    const minute = Duration(minutes: 1);
+    expect(await checksIn(minute), 12);
+
+    handoff.setForeground(false);
+    final saves = tracking.saves.length;
+    expect(await checksIn(minute), 4);
+    // Still saved often enough to read as playing on the other devices.
+    expect(tracking.saves.length - saves, 4);
+
+    await handoff.localPlaybackPaused();
+    await checksIn(const Duration(seconds: 5));
+    expect(await checksIn(minute), 0);
+
+    handoff.setForeground(true);
+    expect(await checksIn(minute), 2);
+    // No timer left behind.
+    handoff.setForeground(false);
+  });
+
   test('a track change is not a new takeover', () async {
     await handoff.localPlaybackStarted();
     tracking.saves.clear();
@@ -322,6 +354,9 @@ class _FakeTracking implements PlaybackTrackingService {
   final queues = <String, PlayQueueState>{};
   final saves = <({int index, bool force})>[];
 
+  /// How many times a server was asked for its queue.
+  int checks = 0;
+
   @override
   Future<bool> savePlayQueue(
     List<Track> queue,
@@ -334,8 +369,10 @@ class _FakeTracking implements PlaybackTrackingService {
   }
 
   @override
-  Future<PlayQueueState?> getPlayQueueFrom(String serverId) async =>
-      queues[serverId];
+  Future<PlayQueueState?> getPlayQueueFrom(String serverId) async {
+    checks++;
+    return queues[serverId];
+  }
 
   @override
   Future<PlayQueueState?> getPlayQueue() async =>

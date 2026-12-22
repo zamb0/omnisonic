@@ -132,7 +132,6 @@ class EmptyState extends StatelessWidget {
               bottom: -meshReach,
               child: AuroraMesh(
                 opacity: hero ? heroMeshOpacity : meshOpacity,
-                drift: hero,
                 vignette: true,
               ),
             ),

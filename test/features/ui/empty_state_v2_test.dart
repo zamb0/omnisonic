@@ -71,11 +71,10 @@ void main() {
       );
     });
 
-    testWidgets('a soft mesh sits behind, still', (t) async {
+    testWidgets('a soft mesh sits behind', (t) async {
       await pump(t, const EmptyState(icon: Icons.inbox, title: 'Nothing here'));
       final mesh = t.widget<AuroraMesh>(find.byType(AuroraMesh));
       expect(mesh.opacity, EmptyState.meshOpacity);
-      expect(mesh.drift, isFalse);
     });
 
     testWidgets('the mesh and ring are decorative: not announced', (t) async {
@@ -106,9 +105,7 @@ void main() {
       expect(taps, 1);
     });
 
-    testWidgets('hero: the wordmark above, a drifting full-strength mesh', (
-      t,
-    ) async {
+    testWidgets('hero: the wordmark above, a full-strength mesh', (t) async {
       await pump(
         t,
         const EmptyState(hero: true, icon: Icons.dns, title: 'No server'),
@@ -116,7 +113,6 @@ void main() {
       expect(find.text('Omnisonic'), findsOneWidget);
       final mesh = t.widget<AuroraMesh>(find.byType(AuroraMesh));
       expect(mesh.opacity, EmptyState.heroMeshOpacity);
-      expect(mesh.drift, isTrue);
     });
 
     testWidgets('fits a short window with long copy at 2x text', (t) async {

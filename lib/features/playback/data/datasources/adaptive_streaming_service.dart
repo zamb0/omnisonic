@@ -105,9 +105,6 @@ class AdaptiveStreamingService {
     // Start periodic bandwidth estimation - DISABLED: produces inaccurate results
     // The fake latency-based estimation doesn't reflect actual throughput
     // _startBandwidthMonitoring();
-
-    // Start buffer health monitoring
-    _startBufferMonitoring();
   }
 
   /// Handles connectivity changes
@@ -139,9 +136,10 @@ class AdaptiveStreamingService {
     _updateNetworkCondition(NetworkCondition.excellent);
   }
 
-  /// Starts buffer health monitoring
+  /// Starts buffer health monitoring, from the first buffering until the best
+  /// quality streams smoothly again: there is nothing to adjust otherwise.
   void _startBufferMonitoring() {
-    _bufferMonitorTimer = Timer.periodic(_bufferMonitorInterval, (_) {
+    _bufferMonitorTimer ??= Timer.periodic(_bufferMonitorInterval, (_) {
       _checkBufferHealth();
     });
   }
@@ -201,6 +199,12 @@ class AdaptiveStreamingService {
       _stableStreak += 1;
       _lastBufferingAt = null;
 
+      if (_currentRecommendedQuality == AudioQuality.ultra) {
+        _bufferMonitorTimer?.cancel();
+        _bufferMonitorTimer = null;
+        return;
+      }
+
       final canChangeQuality =
           _lastQualityChangeAt == null ||
           now.difference(_lastQualityChangeAt!) >= _minQualityChangeInterval;
@@ -224,6 +228,7 @@ class AdaptiveStreamingService {
   void reportBufferingStatus(bool isBuffering) {
     if (isBuffering && !_isBuffering) {
       AppLog.warn('Buffering detected - may need to reduce quality');
+      _startBufferMonitoring();
     }
     _isBuffering = isBuffering;
     if (!isBuffering) {

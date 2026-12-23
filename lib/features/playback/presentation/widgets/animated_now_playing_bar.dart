@@ -1,3 +1,4 @@
+import 'package:flutter/foundation.dart' show ValueListenable;
 import 'package:flutter/material.dart';
 import 'package:provider/provider.dart';
 import 'package:go_router/go_router.dart';
@@ -14,7 +15,9 @@ import '../../../../core/utils/haptics.dart';
 import '../../../../core/utils/formatters.dart';
 import '../../../ui/presentation/widgets/cover_art.dart';
 import '../../../ui/presentation/widgets/now_playing_equalizer.dart';
+import 'remote_playback_bar.dart';
 import 'transport_controls.dart';
+import '../../data/datasources/handoff_service.dart';
 import '../../../ui/presentation/widgets/art_tint.dart';
 
 /// Feishin-style now-playing bar at the bottom of the screen
@@ -152,10 +155,15 @@ class _AnimatedNowPlayingBarState extends State<AnimatedNowPlayingBar>
         vm.volume,
       ),
     );
+    // Another device playing while this one does not takes the bar over:
+    // its track and progress, and "Continue here" instead of the controls.
+    final remote = context.select<PlaybackViewModel, RemoteNowPlaying?>(
+      (vm) => vm.isPlaying ? null : vm.remoteNowPlaying,
+    );
     final vm = context.read<PlaybackViewModel>();
 
-    _handleTrackChange(currentTrack);
-    final track = currentTrack ?? _displayedTrack;
+    _handleTrackChange(remote?.track ?? currentTrack);
+    final track = remote?.track ?? currentTrack ?? _displayedTrack;
     if (track == null) {
       return const SizedBox.shrink();
     }
@@ -163,7 +171,13 @@ class _AnimatedNowPlayingBarState extends State<AnimatedNowPlayingBar>
     updateArtTint(track.coverArtUrl);
     final tint = artTint ?? scheme.primary;
 
-    final bar = isMobile
+    final bar = remote != null
+        ? RemotePlaybackBar(
+            remote: remote,
+            onContinue: vm.continueRemoteSession,
+            compact: isMobile,
+          )
+        : isMobile
         ? _buildMobileBar(context, vm, track, scheme, tint)
         // The bar's own width, not the window's: beside a sidebar the
         // two differ by up to 234pt.
@@ -713,12 +727,12 @@ class _AnimatedNowPlayingBarState extends State<AnimatedNowPlayingBar>
         const SizedBox(height: OmnisonicSpacing.xs),
         // The only part of the bar that follows the position, so the only
         // part that listens for it.
-        Builder(
-          builder: (context) {
-            final (position, duration) = context
-                .select<PlaybackViewModel, (Duration, Duration)>(
-                  (vm) => (vm.position, vm.duration),
-                );
+        ValueListenableBuilder<Duration>(
+          valueListenable: vm.positionListenable,
+          builder: (context, position, _) {
+            final duration = context.select<PlaybackViewModel, Duration>(
+              (vm) => vm.duration,
+            );
             return Row(
               children: [
                 time(_scrub ?? position, Alignment.centerRight),
@@ -977,15 +991,48 @@ class _AnimatedNowPlayingBarState extends State<AnimatedNowPlayingBar>
 
 /// The bar's 2 px Aurora progress line: the one part of the phone and tablet
 /// bars that changes with the position, so the only part that listens for it.
-class _LiveProgressLine extends StatelessWidget {
+///
+/// Moves once a second: on a line this thin nobody sees the steps between,
+/// and each one redraws the bar's glass.
+class _LiveProgressLine extends StatefulWidget {
   const _LiveProgressLine();
 
   @override
+  State<_LiveProgressLine> createState() => _LiveProgressLineState();
+}
+
+class _LiveProgressLineState extends State<_LiveProgressLine> {
+  late final ValueListenable<Duration> _position = context
+      .read<PlaybackViewModel>()
+      .positionListenable;
+  late Duration _shown = _position.value;
+
+  @override
+  void initState() {
+    super.initState();
+    _position.addListener(_onPosition);
+  }
+
+  void _onPosition() {
+    if (_position.value.inSeconds == _shown.inSeconds) return;
+    setState(() => _shown = _position.value);
+  }
+
+  @override
+  void dispose() {
+    _position.removeListener(_onPosition);
+    super.dispose();
+  }
+
+  @override
   Widget build(BuildContext context) {
-    final progress = context.select<PlaybackViewModel, double>(
-      (vm) => vm.progress,
+    final duration = context.select<PlaybackViewModel, Duration>(
+      (vm) => vm.duration,
     );
-    return RepaintBoundary(child: AuroraProgressLine(fraction: progress));
+    final fraction = duration > Duration.zero
+        ? (_shown.inMilliseconds / duration.inMilliseconds).clamp(0.0, 1.0)
+        : 0.0;
+    return RepaintBoundary(child: AuroraProgressLine(fraction: fraction));
   }
 }
 

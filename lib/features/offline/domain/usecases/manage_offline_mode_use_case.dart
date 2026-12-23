@@ -80,6 +80,9 @@ class ManageOfflineModeUseCase implements UseCase<dynamic, OfflineModeParams> {
   /// Gets the offline-available collection
   Future<Result<OfflineCollectionResult>> _getOfflineCollection() async {
     try {
+      // Asked for right after a download or a removal.
+      _contentFilter.invalidateCachedTrackIds();
+
       // Get all content from music repository
       final tracksResult = await _musicRepository.getAllTracks();
       if (tracksResult.isFailure) {

@@ -5,6 +5,7 @@ import 'package:omnisonic/core/repositories/playback_repository.dart';
 import 'package:omnisonic/core/usecases/search_music_use_case.dart';
 import 'package:omnisonic/features/music/presentation/viewmodels/music_library_view_model.dart';
 import 'package:omnisonic/features/music/presentation/viewmodels/playlist_view_model.dart';
+import 'package:omnisonic/features/playback/data/datasources/handoff_service.dart';
 import 'package:omnisonic/features/playback/presentation/viewmodels/playback_view_model.dart';
 import 'package:omnisonic/features/servers/presentation/viewmodels/server_management_view_model.dart';
 
@@ -296,8 +297,13 @@ class FakePlaybackViewModel extends ChangeNotifier
 
   void emitState(PlaybackState state) {
     _state = state;
+    _position.value = state.position;
     notifyListeners();
   }
+
+  final _position = ValueNotifier(Duration.zero);
+  @override
+  ValueListenable<Duration> get positionListenable => _position;
 
   /// Puts a track on the deck without going through the playback stack.
   void emitPlaying(
@@ -418,6 +424,102 @@ class FakePlaybackViewModel extends ChangeNotifier
 
   @override
   bool isFavoritePending(String trackId) => false;
+
+  RemoteSession? _remoteSession;
+  RemoteNowPlaying? _remoteNowPlaying;
+  String? _handoffNotice;
+  var continueRemoteCalls = 0;
+
+  /// Puts playback on "another device", as saved on the server.
+  void emitRemote(RemoteSession? session, {bool playing = true}) {
+    _remoteSession = session;
+    _remoteNowPlaying = session == null
+        ? null
+        : RemoteNowPlaying(
+            deviceName: session.deviceName,
+            track: session.currentTrack,
+            queue: session.tracks,
+            index: session.currentIndex,
+            playing: playing,
+            position: session.position,
+            duration: session.currentTrack.duration,
+            anchor: DateTime.now(),
+            live: false,
+          );
+    notifyListeners();
+  }
+
+  /// Puts playback on "another device" as seen live over Bluetooth.
+  void emitRemoteNowPlaying(RemoteNowPlaying? remote) {
+    _remoteNowPlaying = remote;
+    notifyListeners();
+  }
+
+  void emitHandoffNotice(String notice) {
+    _handoffNotice = notice;
+    notifyListeners();
+  }
+
+  @override
+  RemoteSession? get remoteSession => _remoteSession;
+
+  @override
+  RemoteNowPlaying? get remoteNowPlaying => _remoteNowPlaying;
+
+  @override
+  bool get isPlayingElsewhere => _remoteNowPlaying?.playing ?? false;
+
+  @override
+  Duration get remotePosition =>
+      _remoteNowPlaying?.positionAt(DateTime.now()) ?? Duration.zero;
+
+  @override
+  String? get handoffNotice => _handoffNotice;
+
+  @override
+  void clearHandoffNotice() {
+    _handoffNotice = null;
+    notifyListeners();
+  }
+
+  @override
+  Future<void> continueRemoteSession() async {
+    continueRemoteCalls++;
+    final remote = _remoteNowPlaying;
+    if (remote == null) return;
+    _remoteSession = null;
+    _remoteNowPlaying = null;
+    emitPlaying(
+      remote.track,
+      queue: remote.queue,
+      currentIndex: remote.index,
+      position: remote.positionAt(DateTime.now()),
+    );
+  }
+
+  /// Every `setRating` call, in order, for assertions.
+  final ratingCalls = <({String trackId, int rating})>[];
+
+  @override
+  bool isRatingPending(String trackId) => false;
+
+  @override
+  int ratingOf(Track track) => track.rating;
+
+  @override
+  bool isFavorite(Track track) => track.isStarred;
+
+  @override
+  Future<void> setRating(Track track, int rating) async {
+    ratingCalls.add((trackId: track.id, rating: rating));
+    if (_state.currentTrack?.id == track.id) {
+      emitState(
+        _state.copyWith(
+          currentTrack: _state.currentTrack!.copyWith(rating: rating),
+        ),
+      );
+    }
+  }
 
   @override
   void clearError() {}
@@ -598,13 +700,18 @@ class FakePlaylistViewModel extends ChangeNotifier
     return true;
   }
 
+  /// The server each `createPlaylist` asked for (null: this device only).
+  final createdOnServers = <String?>[];
+
   @override
   Future<bool> createPlaylist({
     required String name,
     String? description,
     bool isPublic = false,
+    String? serverId,
   }) async {
     savedNames.add(name);
+    createdOnServers.add(serverId);
     return true;
   }
 

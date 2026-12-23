@@ -18,7 +18,10 @@ class MprisHandler extends DBusObject {
   final AudioPlayerDataSource _audioPlayerDataSource;
   DBusClient? _client;
   StreamSubscription<PlaybackState>? _playbackStateSubscription;
-  PlaybackState? _currentState;
+
+  /// Read live: the subscription below only sees the changes worth
+  /// announcing, so the position in its last state stands still.
+  PlaybackState get _currentState => _audioPlayerDataSource.getCurrentState();
 
   Future<void> initialize() async {
     if (!AppPlatform.isLinux) return;
@@ -47,7 +50,6 @@ class MprisHandler extends DBusObject {
                 previous.queue.length == current.queue.length;
           })
           .listen((state) {
-            _currentState = state;
             _updateMprisMetadata(state);
           });
 
@@ -163,7 +165,7 @@ class MprisHandler extends DBusObject {
           return DBusMethodSuccessResponse();
         case 'PlayPause':
           AppLog.debug('MPRIS PlayPause requested');
-          if (_currentState?.isPlaying ?? false) {
+          if (_currentState.isPlaying) {
             _audioPlayerDataSource.pause();
           } else {
             _audioPlayerDataSource.resume();
@@ -217,9 +219,9 @@ class MprisHandler extends DBusObject {
     } else if (interface == 'org.mpris.MediaPlayer2.Player') {
       switch (name) {
         case 'PlaybackStatus':
-          final status = _currentState?.isPlaying ?? false
+          final status = _currentState.isPlaying
               ? 'Playing'
-              : _currentState?.currentTrack != null
+              : _currentState.currentTrack != null
               ? 'Paused'
               : 'Stopped';
           AppLog.debug('MPRIS returning PlaybackStatus=$status');
@@ -231,15 +233,15 @@ class MprisHandler extends DBusObject {
           );
           return DBusGetPropertyResponse(metadata);
         case 'Position':
-          final position = _currentState?.position.inMicroseconds ?? 0;
+          final position = _currentState.position.inMicroseconds;
           return DBusGetPropertyResponse(DBusInt64(position));
         case 'CanGoNext':
           return DBusGetPropertyResponse(
-            DBusBoolean((_currentState?.queue.length ?? 0) > 1),
+            DBusBoolean((_currentState.queue.length) > 1),
           );
         case 'CanGoPrevious':
           return DBusGetPropertyResponse(
-            DBusBoolean((_currentState?.queue.length ?? 0) > 1),
+            DBusBoolean((_currentState.queue.length) > 1),
           );
         case 'CanPlay':
           return DBusGetPropertyResponse(const DBusBoolean(true));
@@ -276,21 +278,17 @@ class MprisHandler extends DBusObject {
       properties['CanQuit'] = const DBusBoolean(true);
       properties['CanRaise'] = const DBusBoolean(false);
     } else if (interface == 'org.mpris.MediaPlayer2.Player') {
-      final status = _currentState?.isPlaying ?? false
+      final status = _currentState.isPlaying
           ? 'Playing'
-          : _currentState?.currentTrack != null
+          : _currentState.currentTrack != null
           ? 'Paused'
           : 'Stopped';
       properties['PlaybackStatus'] = DBusString(status);
       properties['Metadata'] = _getMetadata();
-      properties['Position'] = DBusInt64(
-        _currentState?.position.inMicroseconds ?? 0,
-      );
-      properties['CanGoNext'] = DBusBoolean(
-        (_currentState?.queue.length ?? 0) > 1,
-      );
+      properties['Position'] = DBusInt64(_currentState.position.inMicroseconds);
+      properties['CanGoNext'] = DBusBoolean((_currentState.queue.length) > 1);
       properties['CanGoPrevious'] = DBusBoolean(
-        (_currentState?.queue.length ?? 0) > 1,
+        (_currentState.queue.length) > 1,
       );
       properties['CanPlay'] = const DBusBoolean(true);
       properties['CanPause'] = const DBusBoolean(true);
@@ -303,17 +301,21 @@ class MprisHandler extends DBusObject {
   }
 
   DBusDict _getMetadata() {
-    final track = _currentState?.currentTrack;
+    final track = _currentState.currentTrack;
     if (track == null) {
       return DBusDict.stringVariant({});
     }
 
     final metadata = <String, DBusValue>{
-      'mpris:trackid': DBusObjectPath('/org/omnisonic/track/${track.id}'),
+      // Object paths only allow letters, digits and underscores.
+      'mpris:trackid': DBusObjectPath(
+        '/org/omnisonic/track/'
+        '${track.id.replaceAll(RegExp('[^A-Za-z0-9_]'), '_')}',
+      ),
       'xesam:title': DBusString(track.title),
       'xesam:artist': DBusArray.string([track.artist]),
       'xesam:album': DBusString(track.album),
-      'mpris:length': DBusInt64(_currentState!.duration.inMicroseconds),
+      'mpris:length': DBusInt64(_currentState.duration.inMicroseconds),
     };
 
     if (track.coverArtUrl != null) {

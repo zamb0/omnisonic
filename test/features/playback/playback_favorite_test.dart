@@ -14,6 +14,7 @@ import 'package:omnisonic/features/playback/data/datasources/playback_tracking_s
 import 'package:omnisonic/features/playback/presentation/viewmodels/playback_view_model.dart';
 
 import '../../helpers/entity_factories.dart';
+import '../../helpers/fake_handoff.dart';
 
 /// Regression for #53 point 1: the player heart must star the track on the
 /// server it belongs to, flip immediately, and roll back on failure.
@@ -39,6 +40,7 @@ void main() {
       servers,
       _FakeAdaptiveStreaming(),
       db,
+      FakeHandoffService(),
     );
     // Let _loadCurrentState seed the current track.
     await pumpEventQueue();
@@ -88,6 +90,31 @@ void main() {
     expect(vm.errorMessage, contains('Beta'));
     expect(vm.isFavoritePending(track.id), isFalse);
   });
+
+  test('a list still holding the old track can remove the favorite', () async {
+    await vm.toggleFavorite(track);
+    expect(vm.isFavorite(track), isTrue);
+
+    await vm.toggleFavorite(track);
+
+    expect([for (final c in api.calls) c.star], [true, false]);
+    expect(vm.isFavorite(track), isFalse);
+  });
+
+  test('a favorite and a rating do not undo each other', () async {
+    await db.serverDao.insertServer(second, '');
+    await db.musicDao.insertTrack(track);
+    await db.musicDao.updateTrackCacheStatus(track.id, true, '/tmp/a.mp3');
+
+    // Both from the same snapshot, taken before either change.
+    await vm.toggleFavorite(track);
+    await vm.setRating(track, 4);
+
+    final stored = (await db.musicDao.getTrackById(track.id))!;
+    expect(stored.isStarred, isTrue);
+    expect(stored.rating, 4);
+    expect(stored.isCached, isTrue);
+  });
 }
 
 class _StarCall {
@@ -112,6 +139,14 @@ class _FakeApiClient extends Fake implements SubsonicApiClient {
       ),
     );
   }
+
+  @override
+  Future<SubsonicResponse<PingResponse>> setRating(
+    MusicServer server,
+    String password,
+    String id,
+    int rating,
+  ) => _respond();
 
   @override
   Future<SubsonicResponse<PingResponse>> star(

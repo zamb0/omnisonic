@@ -14,12 +14,12 @@ Widget _host(Widget child, {bool reduce = false, ThemeData? theme}) =>
 
 void main() {
   testWidgets(
-    'with no cover it is the drifting Aurora mesh, not a flat canvas',
+    'with no cover it is the Aurora mesh, not a flat canvas, and still',
     (t) async {
       await t.pumpWidget(_host(const ArtTintBackground()));
-      final mesh = t.widget<AuroraMesh>(find.byType(AuroraMesh));
-      expect(mesh.drift, isTrue);
-      expect(mesh.driftPeriod, const Duration(seconds: 20));
+      expect(find.byType(AuroraMesh), findsOneWidget);
+      await t.pump(const Duration(seconds: 1));
+      expect(t.binding.hasScheduledFrame, isFalse);
     },
   );
 
@@ -41,23 +41,6 @@ void main() {
       expect(find.byType(AuroraMesh), findsOneWidget);
     });
   }
-
-  testWidgets('the mesh sits still with reduce motion', (t) async {
-    await t.pumpWidget(_host(const ArtTintBackground(), reduce: true));
-    List<Alignment> centres() => [
-      for (final box in t.widgetList<DecoratedBox>(
-        find.descendant(
-          of: find.byType(AuroraMesh),
-          matching: find.byType(DecoratedBox),
-        ),
-      ))
-        ((box.decoration as BoxDecoration).gradient as RadialGradient).center
-            as Alignment,
-    ];
-    final a = centres();
-    await t.pump(const Duration(seconds: 7));
-    expect(centres(), a);
-  });
 
   testWidgets('it never takes pointers', (t) async {
     var taps = 0;

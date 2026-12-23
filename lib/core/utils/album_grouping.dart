@@ -1,4 +1,5 @@
 import '../entities/album.dart';
+import 'text_normalizer.dart';
 
 /// Result of [dedupeAlbumsByServer]: one representative album per
 /// (title, artist, year) group, plus which servers each representative was
@@ -38,12 +39,8 @@ AlbumDedupeResult dedupeAlbumsByServer(List<Album> albums) {
 }
 
 String albumGroupKey(Album album) {
-  final title = _normalizeAlbumKey(album.title);
+  final title = normalizeForMatch(album.title);
   final artist = album.artist; // Exact match for artist
   final year = album.year?.toString() ?? '';
   return '$title|$artist|$year';
-}
-
-String _normalizeAlbumKey(String input) {
-  return input.toLowerCase().trim().replaceAll(RegExp(r'[^\w\s]'), '');
 }

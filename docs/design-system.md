@@ -138,8 +138,8 @@ Regole:
 - In chiaro un riempimento Aurora ha anche filo `#2A1F5C` 12 % e ombra
   `glow` (§6): il gradiente da solo sul Pearl è a 2–3:1 come bordo.
 - `auroraMesh` è lo **sfondo di riserva** di `ArtTintBackground` quando non
-  c'è copertina (Settings, server, empty state, onboarding): deriva lenta 20 s,
-  ferma con reduce motion.
+  c'è copertina (Settings, server, empty state, onboarding). Sempre fermo: animarlo ridisegna l'intera
+  finestra, vetri compresi, a ogni frame.
 - Codice: nuova `ThemeExtension` `OmnisonicBrand` (`aurora`, `auroraSoft`,
   `auroraMesh`, `onAurora`, `heat`, `glow`). I vecchi `primaryGradient`,
   `heroGradient`, `accentGradient`, `nowPlayingGradient`,
@@ -269,13 +269,13 @@ Micro-interazioni canoniche:
 | Press bottone / card | scala 0.97 in `instant`, ritorno `spring` |
 | Hover card (desktop) | copertina 1.03 + sollevamento ombra `art` → `artGlow` 50 %, `fast` |
 | Toggle preferito | cuore outlined → filled `heat`, scala 1 → 1.25 → 1 `spring`, haptic leggero |
-| Brano vivo | equalizer 3 barre `primary`, 900 ms loop sfasato; pausa = barre ferme a metà |
+| Brano vivo | equalizer 3 barre `primary`, 900 ms loop sfasato, a scatti di 150 ms (mai a piena frequenza: ogni frame ridisegna i vetri); pausa = barre ferme a metà |
 | Apri Now Playing | `Hero` copertina mini player → hero, `emphasis` |
 | Griglia al primo caricamento | stagger 40 ms/elemento, max 12 elementi, fade + y 8 |
 | Cambio tinta | crossfade `tint` |
 
-Sempre via `AnimationUtils.adjustedDuration` (reduce motion → 0, equalizer e
-mesh fermi). Mai spostamenti di layout al press.
+Sempre via `AnimationUtils.adjustedDuration` (reduce motion → 0, equalizer
+fermo). Mai spostamenti di layout al press.
 
 ---
 
@@ -432,7 +432,7 @@ Invariata dalla v1.
   temi; test di contrasto in `test/core/design_system/contrast_test.dart`.
 - Target ≥ 44 × 44; gap ≥ 8 fra target adiacenti.
 - `focusRing` visibile su ogni elemento focalizzabile; ordine di tab logico.
-- Reduce motion: equalizer, mesh, stagger e scale → statici.
+- Reduce motion: equalizer, stagger e scale → statici.
 - Riduci trasparenza: vetro → opaco.
 - `textScaler` 2.0 a 360 × 640 senza overflow.
 

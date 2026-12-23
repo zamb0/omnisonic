@@ -1,5 +1,6 @@
 import 'dart:math';
 import '../entities/track.dart';
+import '../utils/text_normalizer.dart';
 
 /// Service responsible for detecting and managing duplicate tracks across servers
 class DeduplicationEngine {
@@ -168,21 +169,6 @@ class DeduplicationEngine {
     return ranked.first;
   }
 
-  // Compiled once; these used to be rebuilt on every normalization, of which
-  // there are four per track comparison.
-  static final RegExp _specialCharacters = RegExp(r'[^\w\s]');
-  static final RegExp _repeatedWhitespace = RegExp(r'\s+');
-
-  /// Normalizes a string for comparison by removing special characters,
-  /// converting to lowercase, and trimming whitespace
-  static String _normalizeString(String input) {
-    return input
-        .toLowerCase()
-        .trim()
-        .replaceAll(_specialCharacters, '') // Remove special characters
-        .replaceAll(_repeatedWhitespace, ' '); // Normalize whitespace
-  }
-
   /// Calculates string similarity using Jaro-Winkler algorithm
   /// with fuzzy matching for slight variations in metadata
   double _calculateStringSimilarity(String str1, String str2) {
@@ -293,8 +279,8 @@ class DeduplicationEngine {
 
   /// Generates a normalized metadata key for grouping similar tracks
   static String _generateMetadataKey(Track track) {
-    final normalizedTitle = _normalizeString(track.title);
-    final normalizedArtist = _normalizeString(track.artist);
+    final normalizedTitle = normalizeForMatch(track.title);
+    final normalizedArtist = normalizeForMatch(track.artist);
     final durationMinutes = (track.duration.inSeconds / 60).round();
 
     return '${normalizedTitle}_${normalizedArtist}_${durationMinutes}min';
@@ -315,9 +301,9 @@ class _NormalizedTrack {
   factory _NormalizedTrack.of(Track track) => _NormalizedTrack(
     id: track.id,
     serverId: track.serverId,
-    title: DeduplicationEngine._normalizeString(track.title),
-    artist: DeduplicationEngine._normalizeString(track.artist),
-    album: DeduplicationEngine._normalizeString(track.album),
+    title: normalizeForMatch(track.title),
+    artist: normalizeForMatch(track.artist),
+    album: normalizeForMatch(track.album),
     duration: track.duration,
   );
 

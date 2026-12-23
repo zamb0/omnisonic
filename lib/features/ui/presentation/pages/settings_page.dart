@@ -6,6 +6,7 @@ import 'package:provider/provider.dart';
 import '../../../../core/design_system/design_system.dart';
 import '../../../../core/design_system/theme_mode_controller.dart';
 import '../../../../core/routing/app_router.dart';
+import '../../../../core/services/device_identity.dart';
 import '../../../../core/services/download_preferences_service.dart';
 import '../../../playback/presentation/viewmodels/playback_view_model.dart';
 import '../../../servers/presentation/viewmodels/server_management_view_model.dart';
@@ -16,6 +17,7 @@ import '../../../../core/entities/entities.dart';
 import '../../../../core/services/subsonic_image_cache_manager.dart';
 import '../../../offline/presentation/viewmodels/offline_mode_view_model.dart';
 import '../../../playback/data/datasources/adaptive_streaming_service.dart';
+import '../../../playback/data/datasources/ble/ble_handoff_controller.dart';
 import '../widgets/widgets.dart';
 
 /// Settings screen. Every row here is backed by a real, already-persisted
@@ -50,6 +52,8 @@ class SettingsPage extends StatelessWidget {
                 _buildThemeModeCard(context),
                 _buildSectionHeader('Playback'),
                 _buildPlaybackCard(context),
+                _buildSectionHeader('This device'),
+                _buildDeviceCard(context),
                 _buildSectionHeader('Library & Cache'),
                 _buildLibraryCard(context),
                 _buildSectionHeader('Account'),
@@ -175,6 +179,68 @@ class SettingsPage extends StatelessWidget {
         },
       ),
     ]);
+  }
+
+  /// How this device appears to the user's other devices, which hand
+  /// playback over to each other (see HandoffService).
+  Widget _buildDeviceCard(BuildContext context) {
+    if (!getIt.isRegistered<DeviceIdentity>()) return const SizedBox.shrink();
+    final identity = getIt<DeviceIdentity>();
+    return AnimatedBuilder(
+      animation: identity,
+      builder: (context, child) => _group([
+        ListTile(
+          leading: const Icon(OmnisonicIcons.devices),
+          title: const Text('Device name'),
+          subtitle: Text(
+            '${identity.name} — shown on your other devices when this one '
+            'is playing',
+          ),
+          trailing: const Icon(OmnisonicIcons.chevronRight),
+          onTap: () async {
+            final name = await showTextInputDialog(
+              context,
+              title: 'Device name',
+              label: 'Name',
+              confirmLabel: 'Save',
+              initialValue: identity.name,
+              validator: (value) =>
+                  value.length > 40 ? 'Use 40 characters or fewer' : null,
+            );
+            if (name != null) await identity.rename(name);
+          },
+        ),
+        if (getIt.isRegistered<BleHandoffController>() &&
+            getIt<BleHandoffController>().supported)
+          _buildBleHandoffTile(context, identity),
+      ]),
+    );
+  }
+
+  Widget _buildBleHandoffTile(BuildContext context, DeviceIdentity identity) {
+    final controller = getIt<BleHandoffController>();
+    return SwitchListTile(
+      secondary: const Icon(OmnisonicIcons.bluetooth),
+      title: const Text('Bluetooth handoff'),
+      subtitle: Text(
+        controller.disabledAfterCrash
+            ? 'Turned off: Bluetooth failed to start on this device last '
+                  'time. You can try again.'
+            : controller.canBeStopped
+            ? 'Pressing play here stops your nearby devices at once, and '
+                  'they can stop this one. Without it, it takes a few '
+                  'seconds through the server.'
+            : 'Pressing play here stops your nearby devices at once. This '
+                  'device is still stopped through the server.',
+      ),
+      value: identity.bleHandoffEnabled,
+      onChanged: (enabled) async {
+        final error = await controller.setEnabled(enabled);
+        if (error != null && context.mounted) {
+          showFeedback(context, error, kind: FeedbackKind.error);
+        }
+      },
+    );
   }
 
   Widget _buildLibraryCard(BuildContext context) {

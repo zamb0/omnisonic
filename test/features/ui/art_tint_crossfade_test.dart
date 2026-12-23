@@ -8,8 +8,6 @@ import 'package:omnisonic/features/ui/presentation/widgets/shell_art_tint.dart';
 /// "no cover", so the first track of a session cut from the mesh to the
 /// washes on the first frame, and clearing the queue cut back on the last.
 void main() {
-  setUp(() => AuroraMesh.driftEnabled = false);
-
   Future<void> pump(WidgetTester tester, Color? seed) => tester.pumpWidget(
     MaterialApp(
       home: AnimatedTintSwitcher(seed: seed, child: const SizedBox.expand()),

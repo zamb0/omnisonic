@@ -12,6 +12,7 @@ import '../../../../core/utils/app_log.dart';
 import '../../../../core/utils/id_generator.dart';
 import '../../data/datasources/playback_tracking_service.dart';
 import '../../data/datasources/adaptive_streaming_service.dart';
+import '../../data/datasources/handoff_service.dart';
 
 /// ViewModel for managing audio playback state
 ///
@@ -30,6 +31,7 @@ class PlaybackViewModel extends ChangeNotifier {
     this._serverRepository,
     this._adaptiveStreamingService,
     this._database,
+    this._handoff,
   ) {
     _initialize();
   }
@@ -41,12 +43,22 @@ class PlaybackViewModel extends ChangeNotifier {
   final ServerRepository _serverRepository;
   final AdaptiveStreamingService _adaptiveStreamingService;
   final AppDatabase _database;
+  final HandoffService _handoff;
+
+  StreamSubscription<HandoffEvent>? _handoffSubscription;
+  StreamSubscription<RemoteSession?>? _remoteSubscription;
+  StreamSubscription<NearbyPlayback?>? _nearbySubscription;
+  RemoteSession? _remoteSession;
+  NearbyPlayback? _nearby;
+  RemoteNowPlaying? _remoteNowPlaying;
+  String? _handoffNotice;
 
   StreamSubscription<PlaybackState>? _playbackStateSubscription;
   StreamSubscription<Duration>? _positionSubscription;
   StreamSubscription<List<Track>>? _queueSubscription;
   StreamSubscription<AudioQuality>? _qualitySubscription;
   StreamSubscription<Track>? _scrobbleSubscription;
+  StreamSubscription<List<MusicServer>>? _serversSubscription;
   Timer? _positionTicker;
   DateTime? _lastPositionUpdate;
   Duration _lastObservedPosition = Duration.zero;
@@ -67,6 +79,13 @@ class PlaybackViewModel extends ChangeNotifier {
   String? _errorMessage;
   Track? _previousTrack; // Track previous track for scrobbling
   bool _isRestoring = false; // Flag to prevent auto-play during restoration
+  bool _wasPlaying = false;
+
+  /// Set once a restore has actually been able to ask a server for the saved
+  /// queue. Until then, every server coming online triggers another attempt:
+  /// at launch the servers' reachability is often not known yet.
+  bool _restoreAttempted = false;
+  bool _isDisposed = false;
   AudioQuality _streamingQuality = AudioQuality.ultra;
   AudioQuality _maxStreamingQuality = AudioQuality.ultra;
   bool _hasScrobbledCurrentTrack = false;
@@ -78,6 +97,20 @@ class PlaybackViewModel extends ChangeNotifier {
   bool get isStopped => _playbackState.isStopped;
   Track? get currentTrack => _playbackState.currentTrack;
   Duration get position => _playbackState.position;
+
+  /// The position on its own channel. The ticker moves it several times a
+  /// second while playing; notifying the whole view model for that rebuilt
+  /// every page watching it (the queue, the home card) at the same rate.
+  /// Only the seek bars and synced lyrics listen here.
+  ValueListenable<Duration> get positionListenable => _positionTick;
+  final ValueNotifier<Duration> _positionTick = ValueNotifier(Duration.zero);
+
+  @override
+  void notifyListeners() {
+    _positionTick.value = _playbackState.position;
+    super.notifyListeners();
+  }
+
   Duration get duration => _playbackState.duration;
   List<Track> get queue => _playbackState.queue;
   int get currentIndex => _playbackState.currentIndex;
@@ -115,16 +148,24 @@ class PlaybackViewModel extends ChangeNotifier {
       _subscribeToQueue();
       _subscribeToQuality();
       _subscribeToScrobbles();
+      _subscribeToHandoff();
       _loadCurrentState();
 
-      // Restore queue as early as possible, with a delayed retry to
-      // catch cases where subscriptions set up state slightly later.
+      // Restore the queue saved on the server as early as possible. At
+      // launch no server may be known to be reachable yet, so the attempt is
+      // repeated whenever the server list reports one online, until a server
+      // has actually been asked.
       _restorePlayQueueIfNeeded();
-      Future.delayed(const Duration(milliseconds: 500), () {
-        if (!hasQueue && !_isRestoring) {
-          _restorePlayQueueIfNeeded();
-        }
-      });
+      _serversSubscription = _serverRepository.observeServers().listen(
+        (servers) {
+          if (!_restoreAttempted && servers.any((s) => s.isAvailable)) {
+            _restorePlayQueueIfNeeded();
+          }
+        },
+        onError: (Object error) {
+          AppLog.warn('Server list stream error: $error');
+        },
+      );
       AppLog.info('PlaybackViewModel initialized successfully');
     } catch (e, stackTrace) {
       AppLog.warn(
@@ -136,16 +177,32 @@ class PlaybackViewModel extends ChangeNotifier {
   /// Restores the play queue from the server only if there's no current queue
   Future<void> _restorePlayQueueIfNeeded() async {
     try {
-      if (_isRestoring) {
+      if (_isRestoring || _restoreAttempted) {
         return;
       }
       // Don't restore if we already have an active queue
       if (hasQueue && currentTrack != null) {
         AppLog.info('Active queue found, skipping restore from server');
+        _restoreAttempted = true;
+        return;
+      }
+
+      // Nothing to ask yet: retried from the server stream once one is up.
+      final serversResult = await _serverRepository.getAllServers();
+      final anyAvailable = (serversResult.valueOrNull ?? const <MusicServer>[])
+          .any((s) => s.isAvailable);
+      if (!anyAvailable) {
+        AppLog.debug('No server online yet, deferring play queue restore');
+        return;
+      }
+      if (_isDisposed || _isRestoring || _restoreAttempted) return;
+      if (hasQueue && currentTrack != null) {
+        _restoreAttempted = true;
         return;
       }
 
       AppLog.info('No active queue, attempting restore from server');
+      _restoreAttempted = true;
       await _restorePlayQueue();
     } catch (e, stackTrace) {
       AppLog.warn('Error in _restorePlayQueueIfNeeded: $e\n$stackTrace');
@@ -158,37 +215,59 @@ class PlaybackViewModel extends ChangeNotifier {
         .observePlaybackState()
         .listen(
           (state) {
-            // Check if track changed
+            // Check if track changed. Compared by ID: starring the current
+            // track yields an unequal copy of the same track, which must not
+            // restart its scrobble tracking.
             final trackChanged =
                 state.currentTrack != null &&
-                state.currentTrack != _previousTrack;
+                state.currentTrack!.id != _previousTrack?.id;
 
-            _playbackState = state;
+            _playbackState = _applyStarOverrides(state);
             if (state.isPlaying) {
               _startPositionTicker();
             } else {
               _stopPositionTicker();
             }
-            _clearError();
+            // The player reports a track it had to skip, or the end of what
+            // it could play, with one state update.
+            if (state.error != null) {
+              _errorMessage = state.error;
+            } else {
+              _clearError();
+            }
 
-            // Start tracking when track changes (but not during restoration)
+            // Start tracking when track changes (but not during restoration).
+            // Scrobbling only counts time spent playing, so the tracker is
+            // told about every play/pause transition as well.
             if (trackChanged && !_isRestoring) {
               _maxStreamingQuality = state.currentTrack!.quality;
               _streamingQuality = _clampQuality(
                 _streamingQuality,
                 _maxStreamingQuality,
               );
-              _trackingService.startTrackingTrack(state.currentTrack!);
+              _trackingService.startTrackingTrack(
+                state.currentTrack!,
+                isPlaying: state.isPlaying,
+              );
               _previousTrack = state.currentTrack;
               _hasScrobbledCurrentTrack = false;
-
-              // Start periodic queue saving
-              _trackingService.startPeriodicQueueSave(
-                () async => queue,
-                () async => currentIndex,
-                () async => position,
-              );
+            } else if (state.isPlaying != _wasPlaying && !_isRestoring) {
+              _trackingService.setPlaying(state.isPlaying);
             }
+
+            // The queue is saved by the handoff, which owns when saving is
+            // safe: only while this device is the one playing.
+            if (!_isRestoring) {
+              if (state.isPlaying && !_wasPlaying) {
+                unawaited(_handoff.localPlaybackStarted());
+              } else if (!state.isPlaying && _wasPlaying) {
+                unawaited(_handoff.localPlaybackPaused());
+              } else if (trackChanged && state.isPlaying) {
+                _handoff.localStateChanged();
+              }
+            }
+            if (state.isPlaying != _wasPlaying) _updateRemoteNowPlaying();
+            _wasPlaying = state.isPlaying;
 
             notifyListeners();
           },
@@ -199,6 +278,170 @@ class PlaybackViewModel extends ChangeNotifier {
             );
           },
         );
+  }
+
+  void _subscribeToHandoff() {
+    _handoff.attach(
+      () => (queue: queue, index: currentIndex, position: position),
+    );
+    _handoffSubscription = _handoff.events.listen((event) {
+      switch (event) {
+        case PlaybackTakenOver(:final deviceName):
+          if (isPlaying) unawaited(pause());
+          _handoffNotice = 'Now playing on $deviceName';
+          notifyListeners();
+      }
+    });
+    _remoteSubscription = _handoff.remoteSessions.listen((session) {
+      _remoteSession = session;
+      _updateRemoteNowPlaying();
+    });
+    _nearbySubscription = _handoff.nearbyPlayback.listen((nearby) {
+      _nearby = nearby;
+      _updateRemoteNowPlaying();
+    });
+  }
+
+  /// Playback on another of the user's devices, as last saved there; null
+  /// when this device was the last to play.
+  RemoteSession? get remoteSession => _remoteSession;
+
+  /// Whether another device is playing while this one is not.
+  bool get isPlayingElsewhere => _remoteNowPlaying?.playing ?? false;
+
+  /// Where the other device is in its current track, now.
+  Duration get remotePosition =>
+      _remoteNowPlaying?.positionAt(_handoff.now()) ?? Duration.zero;
+
+  /// What another device is playing, while this one is not: followed live
+  /// over Bluetooth when one is near, otherwise estimated from the queue it
+  /// saved on the server. Null when there is nothing to show.
+  RemoteNowPlaying? get remoteNowPlaying => _remoteNowPlaying;
+
+  /// Tracks resolved from the library for nearby playback, by ID.
+  final Map<String, Track?> _nearbyTracks = {};
+  Timer? _remoteExpiry;
+
+  /// Recomputes [remoteNowPlaying] from its sources. Called when one of
+  /// them changes, never per position tick: the result carries its own
+  /// clock ([RemoteNowPlaying.positionAt]).
+  void _updateRemoteNowPlaying() {
+    final now = _handoff.now();
+    _remoteExpiry?.cancel();
+    RemoteNowPlaying? next;
+
+    final nearby = _nearby;
+    if (!isPlaying && nearby != null && nearby.isFresh(now)) {
+      final remote = _remoteSession;
+      final inRemote =
+          remote?.tracks.indexWhere((t) => t.id == nearby.trackId) ?? -1;
+      final track = inRemote >= 0
+          ? remote!.tracks[inRemote]
+          : _nearbyTrackFor(nearby.trackId);
+      if (track != null) {
+        next = RemoteNowPlaying(
+          deviceName: nearby.deviceName,
+          track: track,
+          queue: inRemote >= 0 ? remote!.tracks : [track],
+          index: inRemote >= 0 ? inRemote : 0,
+          playing: nearby.playing,
+          position: nearby.position,
+          duration: nearby.duration > Duration.zero
+              ? nearby.duration
+              : track.duration,
+          anchor: nearby.receivedAt,
+          live: true,
+        );
+        // A playing device that stops reporting has gone.
+        if (nearby.playing) {
+          _remoteExpiry = Timer(
+            NearbyPlayback.freshFor - now.difference(nearby.receivedAt),
+            _updateRemoteNowPlaying,
+          );
+        }
+      }
+    }
+
+    final remote = _remoteSession;
+    if (next == null &&
+        !isPlaying &&
+        remote != null &&
+        remote.isLikelyPlaying(now)) {
+      next = RemoteNowPlaying(
+        deviceName: remote.deviceName,
+        track: remote.currentTrack,
+        queue: remote.tracks,
+        index: remote.currentIndex,
+        playing: true,
+        position: remote.estimatedPosition(now),
+        duration: remote.currentTrack.duration,
+        anchor: now,
+        live: false,
+      );
+      _remoteExpiry = Timer(
+        remote.staleAt.difference(now),
+        _updateRemoteNowPlaying,
+      );
+    }
+
+    if (next != _remoteNowPlaying) {
+      _remoteNowPlaying = next;
+      notifyListeners();
+    }
+  }
+
+  Track? _nearbyTrackFor(String trackId) {
+    if (_nearbyTracks.containsKey(trackId)) return _nearbyTracks[trackId];
+    _nearbyTracks[trackId] = null;
+    unawaited(() async {
+      try {
+        final track = await _database.musicDao.getTrackById(trackId);
+        if (track == null) return;
+        _nearbyTracks[trackId] = track;
+        if (!_isDisposed) _updateRemoteNowPlaying();
+      } catch (e) {
+        AppLog.debug('Could not look up nearby track $trackId: $e');
+      }
+    }());
+    return null;
+  }
+
+  /// "Now playing on MacBook" after another device took over; shown once.
+  String? get handoffNotice => _handoffNotice;
+
+  void clearHandoffNotice() {
+    if (_handoffNotice == null) return;
+    _handoffNotice = null;
+    notifyListeners();
+  }
+
+  /// Picks up [remoteNowPlaying] here: same queue, same track, where the
+  /// other device is now. Starting to play is the takeover: the other
+  /// device stops at once over Bluetooth, or on its next server check.
+  Future<void> continueRemoteSession() async {
+    final remote = _remoteNowPlaying;
+    if (remote == null) return;
+    final position = remote.positionAt(_handoff.now());
+
+    final loaded =
+        currentTrack?.id == remote.track.id &&
+        currentIndex == remote.index &&
+        queue.length == remote.queue.length;
+    if (!loaded) {
+      final result = await _playbackRepository.setQueue(
+        remote.queue,
+        startIndex: remote.index,
+      );
+      if (result.failureOrNull is PlaybackSupersededFailure) return;
+      if (result.isFailure) {
+        _setError(
+          describeFailure(result.failureOrNull!, action: 'continue here'),
+        );
+        return;
+      }
+    }
+    if (position > Duration.zero) await _playbackRepository.seek(position);
+    await resume();
   }
 
   void _subscribeToQuality() {
@@ -287,7 +530,7 @@ class PlaybackViewModel extends ChangeNotifier {
               .abs();
       if (deltaMs >= 200) {
         _playbackState = _playbackState.copyWith(position: clamped);
-        notifyListeners();
+        _positionTick.value = clamped;
       }
     });
   }
@@ -300,7 +543,9 @@ class PlaybackViewModel extends ChangeNotifier {
   void _subscribeToQueue() {
     _queueSubscription = _playbackRepository.observeQueue().listen(
       (queue) {
-        _playbackState = _playbackState.copyWith(queue: queue);
+        _playbackState = _playbackState.copyWith(
+          queue: _applyStarOverridesToQueue(queue),
+        );
         notifyListeners();
       },
       onError: (error) {
@@ -331,6 +576,13 @@ class PlaybackViewModel extends ChangeNotifier {
     notifyListeners();
     try {
       final savedState = await _trackingService.getPlayQueue();
+      if (_isDisposed) return;
+      // The user may have started something while the servers were being
+      // asked; their choice wins over the saved session.
+      if (hasQueue && currentTrack != null) {
+        AppLog.info('Playback started during restore, keeping it');
+        return;
+      }
       if (savedState == null || savedState.tracks.isEmpty) {
         AppLog.debug('No saved play queue to restore');
         return;
@@ -389,7 +641,7 @@ class PlaybackViewModel extends ChangeNotifier {
       AppLog.warn('Error restoring play queue: $e\n$stackTrace');
     } finally {
       _isRestoring = false;
-      notifyListeners();
+      if (!_isDisposed) notifyListeners();
     }
   }
 
@@ -415,27 +667,11 @@ class PlaybackViewModel extends ChangeNotifier {
     try {
       AppLog.debug('Play requested: ${track.title} (${track.id})');
 
-      final shouldDirectSwitch =
-          currentTrack != null &&
-          currentTrack!.id != track.id &&
-          queue != null &&
-          queue.isNotEmpty;
-
-      if (shouldDirectSwitch) {
-        AppLog.debug('Direct switch to: ${track.title}');
-        await _playbackRepository.stop();
-
-        await _playbackRepository.setQueue(queue, startIndex: startIndex ?? 0);
-
-        final playResult = await _playbackRepository.play(track);
-        playResult.fold(
-          (failure) =>
-              _setError(describeFailure(failure, action: 'play track')),
-          (_) => AppLog.info('Track playback started successfully'),
-        );
-        return;
-      }
-
+      // Always through the use case, also when switching from a playing
+      // track: a direct path here skipped source selection and the
+      // fallback to another server's copy, so any track picked while
+      // something was playing streamed from its own server even when that
+      // server was down.
       final params = PlayTrackParams(
         track: track,
         queue: queue,
@@ -496,6 +732,7 @@ class PlaybackViewModel extends ChangeNotifier {
 
   /// Seeks to a specific position in the current track
   Future<void> seek(Duration position) async {
+    _handoff.localStateChanged();
     // Moved to the target straight away. A scrubber shows its own drag value
     // only until release and then falls back to this position — which, until
     // the player reported back, was still the pre-seek one: the thumb jumped
@@ -548,6 +785,7 @@ class PlaybackViewModel extends ChangeNotifier {
       tracks,
       startIndex: startIndex,
     );
+    if (result.failureOrNull is PlaybackSupersededFailure) return;
     result.fold(
       (failure) => _setError(describeFailure(failure, action: 'set queue')),
       (_) => AppLog.info('Queue set with ${tracks.length} tracks'),
@@ -605,7 +843,7 @@ class PlaybackViewModel extends ChangeNotifier {
     await insertInQueue(track, newIndex);
   }
 
-  /// Clears the entire queue
+  /// Clears the queue, except for the current track
   Future<void> clearQueue() async {
     final result = await _playbackRepository.clearQueue();
     result.fold(
@@ -717,6 +955,11 @@ class PlaybackViewModel extends ChangeNotifier {
   /// for these so a double tap cannot send two opposing requests.
   final Set<String> _pendingFavorites = {};
 
+  /// Whether [track] is a favorite, including a change just made here that
+  /// the list showing [track] does not know about yet.
+  bool isFavorite(Track track) =>
+      _starredOverrides[track.id] ?? track.isStarred;
+
   /// Whether a favorite toggle for [trackId] is still waiting on its server.
   bool isFavoritePending(String trackId) => _pendingFavorites.contains(trackId);
 
@@ -728,7 +971,7 @@ class PlaybackViewModel extends ChangeNotifier {
   Future<void> toggleFavorite(Track track) async {
     if (_pendingFavorites.contains(track.id)) return;
 
-    final target = !track.isStarred;
+    final target = !isFavorite(track);
     _pendingFavorites.add(track.id);
     _applyStarred(track.id, target);
     notifyListeners();
@@ -743,7 +986,7 @@ class PlaybackViewModel extends ChangeNotifier {
     }
 
     try {
-      await _database.musicDao.updateTrack(track.copyWith(isStarred: target));
+      await _database.musicDao.updateTrackFeedback(track.id, isStarred: target);
     } catch (e) {
       // The server is the source of truth; a stale local row is fixed by the
       // next sync, so this is not worth surfacing.
@@ -792,18 +1035,127 @@ class PlaybackViewModel extends ChangeNotifier {
     }
   }
 
-  /// Rewrites the starred flag of [trackId] in the current track and queue.
+  /// Star state set from this view model, keyed by track ID.
+  ///
+  /// The audio data source keeps the [Track] it was handed when the track was
+  /// loaded and re-emits it with every state update (several per second while
+  /// playing), so without this the heart flipped back a moment after a toggle.
+  final Map<String, bool> _starredOverrides = {};
+
+  /// Rewrites the starred flag of [trackId] in the current track and queue,
+  /// and keeps it that way across later playback state updates.
   void _applyStarred(String trackId, bool starred) {
-    Track update(Track t) =>
-        t.id == trackId ? t.copyWith(isStarred: starred) : t;
-    _playbackState = _playbackState.copyWith(
-      currentTrack: currentTrack == null ? null : update(currentTrack!),
-      queue: queue.map(update).toList(),
+    _starredOverrides[trackId] = starred;
+    _playbackState = _applyStarOverrides(_playbackState);
+  }
+
+  /// Ratings set from this view model, keyed by track ID, for the same
+  /// reason as [_starredOverrides].
+  final Map<String, int> _ratingOverrides = {};
+
+  bool get _hasOverrides =>
+      _starredOverrides.isNotEmpty || _ratingOverrides.isNotEmpty;
+
+  Track _withStarOverride(Track track) {
+    final starred = isFavorite(track);
+    final rating = ratingOf(track);
+    if (starred == track.isStarred && rating == track.rating) return track;
+    return track.copyWith(isStarred: starred, rating: rating);
+  }
+
+  /// Track ids with a rating request in flight.
+  final Set<String> _pendingRatings = {};
+
+  /// [track]'s rating, including one just set here that the list showing
+  /// [track] does not know about yet.
+  int ratingOf(Track track) => _ratingOverrides[track.id] ?? track.rating;
+
+  /// Whether a rating for [trackId] is still waiting on its server.
+  bool isRatingPending(String trackId) => _pendingRatings.contains(trackId);
+
+  /// Rates [track] 1-5 stars on its own server, or clears its rating with 0.
+  ///
+  /// Like [toggleFavorite], the stars change at once and go back if the
+  /// server refuses.
+  Future<void> setRating(Track track, int rating) async {
+    if (_pendingRatings.contains(track.id)) return;
+    final target = rating.clamp(0, 5);
+    final previous = _ratingOverrides[track.id] ?? track.rating;
+    if (target == previous) return;
+
+    _pendingRatings.add(track.id);
+    _ratingOverrides[track.id] = target;
+    _playbackState = _applyStarOverrides(_playbackState);
+    notifyListeners();
+
+    final failure = await _sendRating(track, target);
+    _pendingRatings.remove(track.id);
+    if (failure != null) {
+      _ratingOverrides[track.id] = previous;
+      _playbackState = _applyStarOverrides(_playbackState);
+      _setError(failure);
+      return;
+    }
+
+    try {
+      await _database.musicDao.updateTrackFeedback(track.id, rating: target);
+    } catch (e) {
+      // The next sync brings the server's rating back anyway.
+      AppLog.warn('Failed to update track rating in local database: $e');
+    }
+    notifyListeners();
+  }
+
+  Future<String?> _sendRating(Track track, int rating) async {
+    try {
+      final serverId = track.serverId.isNotEmpty
+          ? track.serverId
+          : IdGenerator.extractServerId(track.id);
+      final server = (await _serverRepository.getServerById(
+        serverId,
+      )).valueOrNull;
+      if (server == null) {
+        return "Couldn't rate the track: its server is unavailable";
+      }
+      final password = (await _serverRepository.getCredentials(
+        server.id,
+      )).valueOrNull;
+      if (password == null) {
+        return "Couldn't rate the track: sign in to ${server.name} again";
+      }
+      final response = await _apiClient.setRating(
+        server,
+        password,
+        IdGenerator.extractSubsonicId(track.id),
+        rating,
+      );
+      if (!response.isSuccess) {
+        return "Couldn't rate the track on ${server.name}";
+      }
+      return null;
+    } catch (e) {
+      AppLog.error('Failed to rate track: $e');
+      return "Couldn't rate the track. Check your connection and try again.";
+    }
+  }
+
+  PlaybackState _applyStarOverrides(PlaybackState state) {
+    if (!_hasOverrides) return state;
+    final current = state.currentTrack;
+    return state.copyWith(
+      currentTrack: current == null ? null : _withStarOverride(current),
+      queue: _applyStarOverridesToQueue(state.queue),
     );
+  }
+
+  List<Track> _applyStarOverridesToQueue(List<Track> queue) {
+    if (!_hasOverrides) return queue;
+    return [for (final track in queue) _withStarOverride(track)];
   }
 
   @override
   void dispose() {
+    _isDisposed = true;
     // Don't save here - it's async and won't complete before app closes
     // Queue saving is handled by:
     // 1. Periodic timer (every 30s)
@@ -811,9 +1163,15 @@ class PlaybackViewModel extends ChangeNotifier {
 
     _playbackStateSubscription?.cancel();
     _positionSubscription?.cancel();
+    _positionTick.dispose();
     _queueSubscription?.cancel();
     _qualitySubscription?.cancel();
     _scrobbleSubscription?.cancel();
+    _serversSubscription?.cancel();
+    _handoffSubscription?.cancel();
+    _remoteSubscription?.cancel();
+    _nearbySubscription?.cancel();
+    _remoteExpiry?.cancel();
     _stopPositionTicker();
     _trackingService.dispose();
     super.dispose();

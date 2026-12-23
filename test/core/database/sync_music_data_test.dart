@@ -46,7 +46,7 @@ void main() {
   });
 
   group('syncMusicData', () {
-    test('keeps download and star state across a sync', () async {
+    test('keeps download state, takes the star from the server', () async {
       await dataSource.syncMusicData('server1', tracks: [track('t1')]);
       await database.musicDao.updateTrackCacheStatus('t1', true, '/tmp/t1.mp3');
       await (database.update(database.tracksTable)
@@ -63,7 +63,8 @@ void main() {
       expect(stored!.title, 'Renamed Song');
       expect(stored.isCached, isTrue);
       expect(stored.cachePath, '/tmp/t1.mp3');
-      expect(stored.isStarred, isTrue);
+      // Unstarred from another client: the server owns stars, like ratings.
+      expect(stored.isStarred, isFalse);
     });
 
     test('removes tracks the server no longer reports', () async {

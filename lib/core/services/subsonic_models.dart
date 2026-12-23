@@ -75,6 +75,10 @@ class SubsonicResponseData<T> {
       data = fromJsonT(json['starred2']);
     } else if (json.containsKey('genres')) {
       data = fromJsonT(json['genres']);
+    } else if (json.containsKey('playlists')) {
+      data = fromJsonT(json['playlists']);
+    } else if (json.containsKey('playlist')) {
+      data = fromJsonT(json['playlist']);
     } else if (json['status'] == 'ok') {
       // For ping and other simple responses
       data = fromJsonT(<String, dynamic>{});
@@ -141,6 +145,8 @@ class AlbumsResponse {
 /// Artists list response
 @JsonSerializable()
 class ArtistsResponse {
+  /// Omitted by some servers when the library is empty.
+  @JsonKey(defaultValue: <SubsonicArtistIndex>[])
   final List<SubsonicArtistIndex> index;
 
   const ArtistsResponse({required this.index});
@@ -156,6 +162,9 @@ class ArtistsResponse {
 class AlbumResponse {
   final String id;
   final String name;
+
+  /// Optional in the API: absent on albums without an artist tag.
+  @JsonKey(defaultValue: 'Unknown Artist')
   final String artist;
   final String? artistId;
   @JsonKey(fromJson: _parseIntFromDynamic)
@@ -203,6 +212,9 @@ class AlbumResponse {
 class SubsonicAlbum {
   final String id;
   final String name;
+
+  /// Optional in the API: absent on albums without an artist tag.
+  @JsonKey(defaultValue: 'Unknown Artist')
   final String artist;
   final String? artistId;
   final String? coverArt;
@@ -273,6 +285,7 @@ class SubsonicAlbum {
 @JsonSerializable()
 class SubsonicArtistIndex {
   final String name;
+  @JsonKey(defaultValue: <SubsonicArtist>[])
   final List<SubsonicArtist> artist;
 
   const SubsonicArtistIndex({required this.name, required this.artist});
@@ -369,6 +382,10 @@ class SubsonicSong {
   @JsonKey(fromJson: _parseIntFromDynamic)
   final int? originalHeight;
 
+  /// The user's 1-5 star rating, absent when unrated.
+  @JsonKey(fromJson: _parseIntFromDynamic)
+  final int? userRating;
+
   const SubsonicSong({
     required this.id,
     this.parent,
@@ -396,6 +413,7 @@ class SubsonicSong {
     this.bookmarkPosition,
     this.originalWidth,
     this.originalHeight,
+    this.userRating,
   });
 
   factory SubsonicSong.fromJson(Map<String, dynamic> json) =>
@@ -458,6 +476,7 @@ class SubsonicSong {
       fileSize: size,
       coverArtUrl: coverArtUrl,
       isStarred: starred != null,
+      rating: (userRating ?? 0).clamp(0, 5),
     );
   }
 }
@@ -509,6 +528,63 @@ class PlayQueueResponse {
   Map<String, dynamic> toJson() => _$PlayQueueResponseToJson(this);
 }
 
+/// `getPlaylists` response.
+@JsonSerializable()
+class PlaylistsResponse {
+  final List<SubsonicPlaylist>? playlist;
+
+  const PlaylistsResponse({this.playlist});
+
+  factory PlaylistsResponse.fromJson(Map<String, dynamic> json) =>
+      _$PlaylistsResponseFromJson(json);
+
+  Map<String, dynamic> toJson() => _$PlaylistsResponseToJson(this);
+}
+
+/// A server playlist, as returned by `getPlaylists` (without [entry]) and
+/// `getPlaylist` / `createPlaylist` (with it).
+@JsonSerializable()
+class SubsonicPlaylist {
+  final String id;
+  final String name;
+  final String? comment;
+  final String? owner;
+  final bool? public;
+  @JsonKey(fromJson: _parseIntFromDynamic)
+  final int? songCount;
+
+  /// Total length in seconds.
+  @JsonKey(fromJson: _parseIntFromDynamic)
+  final int? duration;
+  final DateTime? created;
+  final DateTime? changed;
+  final String? coverArt;
+
+  /// OpenSubsonic: smart playlists and other server-managed ones.
+  final bool? readonly;
+  final List<SubsonicSong>? entry;
+
+  const SubsonicPlaylist({
+    required this.id,
+    required this.name,
+    this.comment,
+    this.owner,
+    this.public,
+    this.songCount,
+    this.duration,
+    this.created,
+    this.changed,
+    this.coverArt,
+    this.readonly,
+    this.entry,
+  });
+
+  factory SubsonicPlaylist.fromJson(Map<String, dynamic> json) =>
+      _$SubsonicPlaylistFromJson(json);
+
+  Map<String, dynamic> toJson() => _$SubsonicPlaylistToJson(this);
+}
+
 /// Starred content response (albums, artists, songs)
 @JsonSerializable()
 class StarredResponse {
@@ -555,6 +631,8 @@ class Genre {
 /// Genres list response
 @JsonSerializable()
 class GenresResponse {
+  /// Omitted by some servers when there are no genres.
+  @JsonKey(defaultValue: <Genre>[])
   final List<Genre> genre;
 
   const GenresResponse({required this.genre});

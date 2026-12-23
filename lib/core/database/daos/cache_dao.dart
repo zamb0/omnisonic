@@ -105,7 +105,8 @@ class CacheDao extends DatabaseAccessor<AppDatabase> with _$CacheDaoMixin {
   }
 
   Future<void> insertCacheEntry(CacheEntry entry) async {
-    await into(cacheEntriesTable).insert(_toCompanion(entry));
+    // Downloading a track again replaces its entry.
+    await into(cacheEntriesTable).insertOnConflictUpdate(_toCompanion(entry));
   }
 
   Future<void> updateCacheEntry(CacheEntry entry) async {

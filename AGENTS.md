@@ -48,6 +48,8 @@ Clean Architecture, `core/` + `features/`. Feature folders follow `data/` (repos
 
 - **IDs**: every entity ID is `"{serverId}_{subsonicId}"`, built by `IdGenerator` (`lib/core/utils/id_generator.dart`). Never pass a unique ID to the Subsonic API — call `IdGenerator.extractSubsonicId` first. Subsonic IDs may themselves contain `_`, so only split on the first underscore (the helper does this).
 - **Deduplication**: `DeduplicationEngine` groups tracks by fuzzy similarity (threshold `0.85`, duration tolerance 10s). `MusicRepositoryImpl` caches duplicate groups in memory and re-computes them on sync.
+- **Playlists**: server playlists are mirrored locally with the same `{serverId}_{subsonicId}` IDs and the server stays the source of truth — `PlaylistRepositoryImpl` writes there first, then reads the playlist back. Local-only playlists have IDs starting with `Playlist.localIdPrefix` (`playlist_`). A server playlist can only hold that server's tracks.
+- **Writes go to the item's own server**: star, rating, scrobble, play queue and playlist calls resolve the server from the entity's `serverId`, never "the first online server".
 - **Source selection**: `SourceSelectionService` picks which copy of a duplicated track to stream, based on audio quality and live server availability (`ServerStatusMonitor`). Playback should go through this, not straight to a `Track.streamUrl`.
 
 ### Error handling
@@ -65,10 +67,22 @@ Both are registered in `injection_container` and wired in `main.dart` via `Multi
 
 `PlaybackService` coordinates `AudioPlayerDataSource`, `AudioServiceHandler` (media notifications), `AudioFocusManager`, and `MprisHandler`. Platform split matters:
 
+- Whether a track is downloaded comes from `OfflineRepository` (`cache_entries` plus the file on disk), not from `Track.isCached`: `AudioPlayerDataSource` plays that file first, then the original stream, then an MP3 transcode for formats the platform cannot decode.
+- A load overtaken by a newer request returns `PlaybackSupersededFailure`: not an error, never fall back or report it.
 - `PlatformAudioPlayer` factory returns `audioplayers` on Linux and `just_audio` everywhere else.
 - `AudioService.init()` is **skipped on Linux** (MPRIS/dbus is used instead) and is wrapped in a 5s timeout in `main.dart` because it can hang on iOS.
 
 `main.dart` also persists the play queue via `PlaybackTrackingService.savePlayQueue` on `paused`/`inactive`/`detached` lifecycle events.
+
+### Handoff between devices
+
+Playback moves between the user's devices through the Subsonic play queue (`HandoffService`, `features/playback/data/datasources/`):
+
+- **Identity**: `DeviceIdentity` (`core/services/`) gives each installation a random tag and an editable name; the Subsonic client name `c` is `Omnisonic (<name> · <tag>)`, which the server stores as the queue's `changedBy`. Set on `SubsonicApiClient.clientName` in `main.dart`.
+- **Only the active device saves the queue** — the one that last started playing. Never save it from elsewhere (restore, lifecycle, periodic timers): a save by an idle device looks like a takeover and stops the one playing. Go through `HandoffService` (`saveIfActive`, `localStateChanged`).
+- A newer save by another *Omnisonic* device (tagged client name) means takeover → `PlaybackTakenOver` → the view model pauses. Other apps' saves are ignored.
+- **Bluetooth** (opt-in, Settings > This device): `ble/` holds a `HandoffTransport` on `universal_ble` (BSD-3; not `flutter_blue_plus`, whose licence is not open source). The playing device advertises a GATT service; the one starting to play scans briefly and writes a `HandoffMessage` signed with a PBKDF2 key derived from the shared account credentials (`handoff_crypto.dart`). Conditional import keeps it out of the web build. Best effort only — the server check stays the source of truth.
+- **Live state nearby**: the playing device also publishes an encrypted `HandoffState` (track, position, playing) on a read/notify characteristic; an idle device that is on screen (`HandoffService.setForeground`) follows it. `PlaybackViewModel.remoteNowPlaying` merges that with the server's saved queue (estimated); `RemotePlaybackBar` replaces the player bar while another device plays, so it never reads as local playback.
 
 ### Web
 
@@ -91,7 +105,7 @@ go_router in `lib/core/routing/app_router.dart`. A `ShellRoute` wraps the tab pa
 - Logging goes through `AppLog` (`debug`/`info`/`warn`/`error`), not `print`. `debug` is stripped in release.
 - Import via barrels where they exist: `core/entities/entities.dart`, `core/errors/errors.dart`, `core/usecases/usecases.dart`, `core/design_system/design_system.dart`, `features/ui/presentation/widgets/widgets.dart`.
 - Entities use `equatable`; keep `props` in sync when adding fields.
-- Drift schema changes require bumping `schemaVersion` in `app_database.dart` and adding an `onUpgrade` branch (currently at version 3).
+- Drift schema changes require bumping `schemaVersion` in `app_database.dart` and adding an `onUpgrade` branch (currently at version 5).
 - Tests use `AppDatabase.forTesting(NativeDatabase.memory())` for DB work and mockito `@GenerateMocks` for repository doubles.
 
 ## Repo notes

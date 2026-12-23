@@ -200,9 +200,6 @@ class _HomePageState extends State<HomePage> {
     );
   }
 
-  /// "Pick up where you left off" card: the single most recently played track,
-  /// presented as a glass panel over its own art. Purely a shortcut into
-  /// existing playback — there's no persisted resume position to restore.
   /// What a section shows when it has nothing in it.
   ///
   /// A skeleton while the library is still arriving, and nothing at all
@@ -262,6 +259,12 @@ class _HomePageState extends State<HomePage> {
     );
   }
 
+  /// "Pick up where you left off" card, a glass panel over the track's art.
+  ///
+  /// It follows the deck: at launch that is the play queue restored from the
+  /// server (`getPlayQueue`), already seeked to its saved position, so a tap
+  /// resumes exactly where playback stopped. Only with nothing loaded does it
+  /// fall back to the recently played list, which starts from the top.
   Widget _buildContinueListeningSection() {
     return Consumer2<MusicLibraryViewModel, PlaybackViewModel>(
       builder: (context, viewModel, playback, child) {
@@ -270,15 +273,22 @@ class _HomePageState extends State<HomePage> {
         // where the user left off. The play history lags it, so the card
         // said "Opening" while the mini player showed "Midnight Drive".
         final current = playback.currentTrack;
-        if (current == null && recent.isEmpty) {
+        // Another of the user's devices playing beats this one's paused
+        // deck: that is where the music is, and the card offers to bring
+        // it here.
+        final remote = playback.isPlaying ? null : playback.remoteNowPlaying;
+        if (remote == null && current == null && recent.isEmpty) {
           return const SliverToBoxAdapter(child: SizedBox.shrink());
         }
-        final track = current ?? recent.first;
+        final track = remote?.track ?? current ?? recent.first;
         final scheme = Theme.of(context).colorScheme;
 
         final gutter = PageGutter.of(context);
-        // Resumes a paused deck; while it plays, opens the player.
-        void play() => current != null
+        // Takes over from the other device; resumes a paused deck; while it
+        // plays, opens the player.
+        void play() => remote != null
+            ? playback.continueRemoteSession()
+            : current != null
             ? playback.isPlaying
                   ? context.push(AppRouter.nowPlaying)
                   : playback.resume()
@@ -314,13 +324,18 @@ class _HomePageState extends State<HomePage> {
                           children: [
                             Row(
                               children: [
-                                if (current != null && playback.isPlaying) ...[
+                                if ((remote?.playing ?? false) ||
+                                    (current != null &&
+                                        playback.isPlaying)) ...[
                                   const NowPlayingEqualizer(playing: true),
                                   const SizedBox(width: OmnisonicSpacing.sm),
                                 ],
                                 Flexible(
                                   child: Text(
-                                    'PICK UP WHERE YOU LEFT OFF',
+                                    remote != null
+                                        ? '${remote.playing ? 'PLAYING' : 'PAUSED'} '
+                                              'ON ${remote.deviceName.toUpperCase()}'
+                                        : 'PICK UP WHERE YOU LEFT OFF',
                                     maxLines: 1,
                                     overflow: TextOverflow.ellipsis,
                                     style: OmnisonicTypography.eyebrow.copyWith(
@@ -367,7 +382,9 @@ class _HomePageState extends State<HomePage> {
                       // The page's one Aurora control.
                       PlayDisc(
                         onPressed: play,
-                        tooltip: current != null && playback.isPlaying
+                        tooltip: remote != null
+                            ? 'Continue here'
+                            : current != null && playback.isPlaying
                             ? 'Open player'
                             : 'Play ${track.title}',
                       ),

@@ -54,10 +54,7 @@ class MusicServer extends Equatable {
   bool get hasError => status.hasError;
 
   /// Returns the base URL for API calls
-  String get baseUrl {
-    final uri = Uri.parse(url);
-    return '${uri.scheme}://${uri.host}${uri.hasPort ? ':${uri.port}' : ''}';
-  }
+  String get baseUrl => Uri.parse(url).origin;
 
   /// Returns the API endpoint URL
   String get apiUrl => '$baseUrl/rest';

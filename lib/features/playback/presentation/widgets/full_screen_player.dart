@@ -165,7 +165,7 @@ class _FullScreenPlayerState extends State<FullScreenPlayer> with ArtTintMixin {
                             fit: StackFit.expand,
                             children: [
                               // Without a cover tint the background already
-                              // is the (drifting) mesh: do not double it.
+                              // is the mesh: do not double it.
                               Positioned.fill(
                                 child: AnimatedSwitcher(
                                   duration: AnimationUtils.adjustedDuration(
@@ -532,6 +532,28 @@ class _FullScreenPlayerState extends State<FullScreenPlayer> with ArtTintMixin {
             textAlign: TextAlign.center,
           ),
         ],
+        // Rated where the music is: this is where people decide.
+        Selector<PlaybackViewModel, (int, bool)>(
+          selector: (_, viewModel) {
+            final current = viewModel.currentTrack;
+            return (
+              current?.rating ?? 0,
+              current != null && viewModel.isRatingPending(current.id),
+            );
+          },
+          builder: (context, value, child) {
+            final (rating, pending) = value;
+            return RatingStars(
+              rating: rating,
+              onChanged: pending
+                  ? null
+                  : (stars) => context.read<PlaybackViewModel>().setRating(
+                      track,
+                      stars,
+                    ),
+            );
+          },
+        ),
       ],
     );
   }
@@ -542,12 +564,12 @@ class _FullScreenPlayerState extends State<FullScreenPlayer> with ArtTintMixin {
     BuildContext context,
     PlaybackViewModel playbackViewModel,
   ) {
-    return Builder(
-      builder: (context) {
-        final (position, duration) = context
-            .select<PlaybackViewModel, (Duration, Duration)>(
-              (vm) => (vm.position, vm.duration),
-            );
+    return ValueListenableBuilder<Duration>(
+      valueListenable: playbackViewModel.positionListenable,
+      builder: (context, position, _) {
+        final duration = context.select<PlaybackViewModel, Duration>(
+          (vm) => vm.duration,
+        );
         return RepaintBoundary(
           child: _buildSeekBarContent(
             context,
@@ -945,12 +967,11 @@ class _FullScreenPlayerState extends State<FullScreenPlayer> with ArtTintMixin {
     BuildContext context,
     PlaybackViewModel playbackViewModel,
   ) {
-    return Builder(
-      builder: (context) => LyricsPanel(
+    return ValueListenableBuilder<Duration>(
+      valueListenable: playbackViewModel.positionListenable,
+      builder: (context, position, _) => LyricsPanel(
         track: playbackViewModel.currentTrack,
-        position: context.select<PlaybackViewModel, Duration>(
-          (vm) => vm.position,
-        ),
+        position: position,
       ),
     );
   }

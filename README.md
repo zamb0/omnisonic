@@ -118,7 +118,7 @@ committed; never edit them by hand.
 ## Continuous integration
 
 [`.github/workflows/build.yml`](.github/workflows/build.yml) builds Android
-and Linux on pull requests to `dev`. Pushing a `v*` tag on a commit of `main`
+and Linux on pull requests to `dev` and `main`. Pushing a `v*` tag on a commit of `main`
 publishes a GitHub Release with the packages attached:
 
 ```bash
@@ -137,7 +137,8 @@ The project website in [`site/`](site/) is deployed to GitHub Pages by
 
 ## Contributing
 
-1. Fork the repository and create a branch from `dev`.
+1. Fork the repository and create a branch from `dev`, named as described in
+   [`docs/BRANCHING.md`](docs/BRANCHING.md) (in Italian).
 2. Make your change, with tests.
 3. Run `flutter analyze` and `flutter test`.
 4. Open a pull request against `dev`.

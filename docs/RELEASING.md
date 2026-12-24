@@ -27,14 +27,16 @@ una chiave diversa.
 
 ## Passi
 
-1. **Unire le PR in `dev`**, secondo [BRANCHING.md](BRANCHING.md). La CI compila
-   le PR verso `dev` e verso `main`. I titoli delle PR finiscono nelle note di
-   release: devono essere chiari.
+1. **Unire le PR in `dev`**, secondo [BRANCHING.md](BRANCHING.md). Su queste PR la
+   CI esegue solo analyze e test. Se una PR può rompere la compilazione (codice
+   nativo, dipendenze, versione di Flutter), avviare a mano il workflow Build
+   sul suo branch. I titoli delle PR finiscono nelle note di release: devono
+   essere chiari.
 2. **Aggiornare `version` in `pubspec.yaml`**, per esempio `0.0.5+2`. La parte
    prima del `+` è uguale al tag senza `v`; il numero dopo il `+` cresce a ogni
    release, perché Android lo usa per riconoscere un aggiornamento.
-3. **Controllare in locale.** La CI non esegue né analyze né test. Devono
-   passare tutti:
+3. **Controllare in locale.** La CI non confronta le immagini golden: solo qui
+   si vede se sono cambiate. Devono passare tutti:
 
    ```bash
    flutter pub get --enforce-lockfile
@@ -45,8 +47,9 @@ una chiave diversa.
 4. **Provare l'aggiornamento su un dispositivo**, installando la nuova versione
    sopra la precedente. È essenziale se è cambiato lo schema del database
    (`schemaVersion` aumentato e ramo `onUpgrade` presente).
-5. **Portare `dev` in `main` con una PR e un merge commit.** Il merge pubblica subito sito e web
-   app, prima del tag.
+5. **Portare `dev` in `main` con una PR e un merge commit**, solo dopo che la
+   CI ha compilato Android e Linux su quella PR. Il merge pubblica subito sito e
+   web app, prima del tag.
 6. **Creare il tag su `main`**, solo quando tutto il resto è a posto:
 
    ```bash
@@ -71,5 +74,5 @@ una chiave diversa.
 - **L'ID dell'app, `me.zambo.omnisonic`, non si cambia.** Un ID diverso è
   un'altra app, senza i dati di quella installata.
 - **Stessa versione di Flutter in locale e in CI.** `FLUTTER_VERSION` va
-  aggiornato insieme in `build.yml` e `pages.yml`.
+  aggiornato insieme in `build.yml`, `checks.yml` e `pages.yml`.
 - **Dopo la release `dev` contiene tutto `main`**, correzioni urgenti comprese.

@@ -21,7 +21,8 @@ env:
 jobs:
   checks:
     name: Analyze and test
-    runs-on: ubuntu-24.04
+    # Golden images are made on macOS; text renders differently on Linux.
+    runs-on: macos-15
     steps:
       - uses: actions/checkout@v7
 

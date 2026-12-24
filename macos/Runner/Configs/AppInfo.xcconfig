@@ -8,7 +8,7 @@
 PRODUCT_NAME = omnisonic
 
 // The application's bundle identifier
-PRODUCT_BUNDLE_IDENTIFIER = com.fabiozamboni.omnisonic
+PRODUCT_BUNDLE_IDENTIFIER = me.zambo.omnisonic
 
 // The copyright displayed in application information
 PRODUCT_COPYRIGHT = Copyright © 2026 Fabio Zamboni. All rights reserved.

@@ -1,4 +1,4 @@
-package com.fabiozamboni.omnisonic
+package me.zambo.omnisonic
 
 import com.ryanheise.audioservice.AudioServiceActivity
 

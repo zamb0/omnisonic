@@ -27,8 +27,9 @@ una chiave diversa.
 
 ## Passi
 
-1. **Unire le PR in `dev`.** La CI compila solo le PR verso `dev`. I titoli
-   delle PR finiscono nelle note di release: devono essere chiari.
+1. **Unire le PR in `dev`**, secondo [BRANCHING.md](BRANCHING.md). La CI compila
+   le PR verso `dev` e verso `main`. I titoli delle PR finiscono nelle note di
+   release: devono essere chiari.
 2. **Aggiornare `version` in `pubspec.yaml`**, per esempio `0.0.5+2`. La parte
    prima del `+` è uguale al tag senza `v`; il numero dopo il `+` cresce a ogni
    release, perché Android lo usa per riconoscere un aggiornamento.
@@ -44,7 +45,7 @@ una chiave diversa.
 4. **Provare l'aggiornamento su un dispositivo**, installando la nuova versione
    sopra la precedente. È essenziale se è cambiato lo schema del database
    (`schemaVersion` aumentato e ramo `onUpgrade` presente).
-5. **Portare `dev` in `main` con una PR.** Il merge pubblica subito sito e web
+5. **Portare `dev` in `main` con una PR e un merge commit.** Il merge pubblica subito sito e web
    app, prima del tag.
 6. **Creare il tag su `main`**, solo quando tutto il resto è a posto:
 

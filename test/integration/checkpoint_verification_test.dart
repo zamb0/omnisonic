@@ -8,6 +8,8 @@ import 'package:omnisonic/core/services/source_selection_service.dart';
 import 'package:omnisonic/core/errors/result.dart';
 import 'package:omnisonic/core/errors/failures.dart';
 
+import '../helpers/test_platform_channels.dart';
+
 /// Checkpoint verification test for core business logic
 ///
 /// This test verifies that all core components are properly integrated
@@ -19,6 +21,7 @@ void main() {
     late GetIt getIt;
 
     setUpAll(() async {
+      setUpTestPlatformChannels();
       getIt = GetIt.instance;
       await configureDependencies();
     });

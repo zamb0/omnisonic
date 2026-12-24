@@ -35,7 +35,8 @@ una chiave diversa.
 2. **Aggiornare `version` in `pubspec.yaml`**, per esempio `0.0.5+2`. La parte
    prima del `+` è uguale al tag senza `v`; il numero dopo il `+` cresce a ogni
    release, perché Android lo usa per riconoscere un aggiornamento.
-3. **Controllare in locale.** Devono passare tutti:
+3. **Controllare in locale.** La CI non confronta le immagini golden: solo qui
+   si vede se sono cambiate. Devono passare tutti:
 
    ```bash
    flutter pub get --enforce-lockfile

@@ -58,6 +58,15 @@ Directory setUpTestPlatformChannels() {
     (call) async => call.method == 'check' ? ['wifi'] : null,
   );
 
+  // Linux plays through audioplayers, which calls its plugin on creation.
+  for (final name in [
+    'xyz.luan/audioplayers.global',
+    'xyz.luan/audioplayers.global/events',
+    'xyz.luan/audioplayers',
+  ]) {
+    messenger.setMockMethodCallHandler(MethodChannel(name), (_) async => null);
+  }
+
   SharedPreferences.setMockInitialValues({});
 
   addTearDown(() {

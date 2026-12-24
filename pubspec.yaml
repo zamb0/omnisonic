@@ -2,7 +2,7 @@ name: omnisonic
 description: "Cross-platform music streaming client with unified collection experience across multiple Subsonic-compatible servers."
 publish_to: 'none'
 
-version: 1.0.0+1
+version: 0.0.5+2
 
 environment:
   sdk: ^3.9.2

@@ -117,9 +117,13 @@ committed; never edit them by hand.
 
 ## Continuous integration
 
+[`.github/workflows/checks.yml`](.github/workflows/checks.yml) runs the
+analyzer and the tests on pull requests, unless they only change documentation.
+
 [`.github/workflows/build.yml`](.github/workflows/build.yml) builds Android
-and Linux on pull requests to `dev` and `main`. Pushing a `v*` tag on a commit of `main`
-publishes a GitHub Release with the packages attached:
+and Linux on pull requests to `main`, or when started by hand. Pushing a `v*`
+tag on a commit of `main` publishes a GitHub Release with the packages
+attached:
 
 ```bash
 git tag v1.0.0

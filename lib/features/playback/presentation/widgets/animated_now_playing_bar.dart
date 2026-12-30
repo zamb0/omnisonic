@@ -881,6 +881,9 @@ class _AnimatedNowPlayingBarState extends State<AnimatedNowPlayingBar>
                             value: volume,
                             semanticFormatterCallback: (value) =>
                                 'Volume ${(value * 100).round()}%',
+                            // The level to go back to when the drag ends
+                            // at zero and the icon then says Unmute.
+                            onChangeStart: _rememberVolume,
                             onChanged: (value) => vm.setVolume(value),
                           ),
                         ),
@@ -978,10 +981,14 @@ class _AnimatedNowPlayingBarState extends State<AnimatedNowPlayingBar>
     return OmnisonicIcons.volumeUp;
   }
 
+  void _rememberVolume(double volume) {
+    if (volume > 0) _volumeBeforeMute = volume;
+  }
+
   /// Mutes to zero, remembering the previous level so the icon can restore it.
   void _toggleMute(PlaybackViewModel vm) {
     if (vm.volume > 0) {
-      _volumeBeforeMute = vm.volume;
+      _rememberVolume(vm.volume);
       vm.setVolume(0);
     } else {
       vm.setVolume(_volumeBeforeMute);

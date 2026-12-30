@@ -4,6 +4,7 @@ import 'package:injectable/injectable.dart';
 import '../../../../core/entities/entities.dart';
 import '../../../../core/errors/result.dart';
 import '../../../../core/repositories/lyrics_repository.dart';
+import '../../../../core/utils/app_log.dart';
 
 @lazySingleton
 class LyricsViewModel extends ChangeNotifier {
@@ -15,7 +16,8 @@ class LyricsViewModel extends ChangeNotifier {
   LyricsData? _lyrics;
   LyricsOverride? _override;
   LyricsSource? _preferredSource;
-  List<LyricsSearchResult> _searchResults = [];
+  List<LyricsSearchResult>? _searchResults;
+  String? _searchError;
   bool _isLoading = false;
   bool _isSearching = false;
   bool _follow = true;
@@ -26,7 +28,13 @@ class LyricsViewModel extends ChangeNotifier {
   LyricsData? get lyrics => _lyrics;
   LyricsOverride? get override => _override;
   LyricsSource? get preferredSource => _preferredSource;
-  List<LyricsSearchResult> get searchResults => _searchResults;
+
+  /// Null until a search has been made for this track.
+  List<LyricsSearchResult>? get searchResults => _searchResults;
+
+  /// Why the last search failed. Apart from [errorMessage], which is about
+  /// the lyrics on screen.
+  String? get searchError => _searchError;
   bool get isLoading => _isLoading;
   bool get isSearching => _isSearching;
   bool get follow => _follow;
@@ -40,7 +48,9 @@ class LyricsViewModel extends ChangeNotifier {
     _isLoading = false;
     _lyrics = null;
     _override = null;
-    _searchResults = [];
+    _searchResults = null;
+    _searchError = null;
+    _isSearching = false;
     _errorMessage = null;
 
     if (track == null) {
@@ -74,24 +84,28 @@ class LyricsViewModel extends ChangeNotifier {
     String? title,
     String? album,
   }) async {
-    if (_track == null) return;
+    final track = _track;
+    if (track == null) return;
 
     _isSearching = true;
-    _errorMessage = null;
+    _searchError = null;
     notifyListeners();
 
     final result = await _lyricsRepository.searchLyrics(
-      artist: artist ?? _track!.artist,
-      title: title ?? _track!.title,
-      album: album ?? _track!.album,
+      artist: artist ?? track.artist,
+      title: title ?? track.title,
+      album: album ?? track.album,
       query: query,
     );
+    // The track changed meanwhile: these belong to the one before.
+    if (_track?.id != track.id) return;
 
     _isSearching = false;
-    result.fold(
-      (failure) => _errorMessage = failure.message,
-      (results) => _searchResults = results,
-    );
+    result.fold((failure) {
+      AppLog.warn('Lyrics search failed: ${failure.message}');
+      _searchResults = null;
+      _searchError = "Couldn't search for lyrics. Try again in a moment.";
+    }, (results) => _searchResults = results);
 
     notifyListeners();
   }

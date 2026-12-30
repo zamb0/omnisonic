@@ -136,11 +136,14 @@ class _SearchResultsList extends StatelessWidget {
       return const SizedBox.shrink();
     }
 
-    if (results.isEmpty) {
+    if (results == null || results.isEmpty) {
       return Padding(
         padding: const EdgeInsets.symmetric(horizontal: OmnisonicSpacing.md),
         child: Text(
-          'No results yet',
+          viewModel.searchError ??
+              (results == null
+                  ? 'Search to pick other lyrics for this track.'
+                  : 'No lyrics found. Try a different title or artist.'),
           style: theme.textTheme.bodyMedium,
           textAlign: TextAlign.center,
         ),

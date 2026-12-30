@@ -31,6 +31,40 @@ void main() {
       expect(viewModel.isLoading, isFalse);
     },
   );
+
+  group('search (#144)', () {
+    late _FakeLyricsRepository repository;
+    late LyricsViewModel viewModel;
+
+    setUp(() async {
+      repository = _FakeLyricsRepository();
+      viewModel = LyricsViewModel(repository);
+      unawaited(viewModel.setTrack(testTrack(id: 's_1')));
+      await pumpEventQueue();
+    });
+
+    test('a failure is its own error, not the one of the lyrics', () async {
+      final done = viewModel.searchLyrics();
+      repository.search.complete(
+        ResultHelper.failure(const UnknownFailure('SocketException')),
+      );
+      await done;
+
+      expect(viewModel.searchError, isNot(contains('SocketException')));
+      expect(viewModel.searchError, isNotNull);
+      expect(viewModel.errorMessage, isNull);
+    });
+
+    test('results of a skipped track are dropped', () async {
+      final done = viewModel.searchLyrics();
+      unawaited(viewModel.setTrack(testTrack(id: 's_2')));
+      repository.search.complete(ResultHelper.success(const []));
+      await done;
+
+      expect(viewModel.searchResults, isNull);
+      expect(viewModel.isSearching, isFalse);
+    });
+  });
 }
 
 LyricsData _lyrics(String title) => LyricsData(
@@ -44,6 +78,15 @@ LyricsData _lyrics(String title) => LyricsData(
 
 class _FakeLyricsRepository implements LyricsRepository {
   final requests = <String, Completer<LyricsData?>>{};
+  final search = Completer<Result<List<LyricsSearchResult>>>();
+
+  @override
+  Future<Result<List<LyricsSearchResult>>> searchLyrics({
+    required String artist,
+    required String title,
+    String? album,
+    String? query,
+  }) => search.future;
 
   @override
   Future<Result<LyricsData?>> getBestLyrics(

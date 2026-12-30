@@ -21,6 +21,24 @@ void main() {
 
     expect(tracks.map((t) => t.id), ['s1_a', 's1_b', 's2_c']);
   });
+
+  test('the library counts and lists each shared item once', () async {
+    // #140: the sidebar and Home counted every server's copy.
+    final viewModel = MusicLibraryViewModel(
+      _FakeMusic(),
+      _FakeSync(),
+      _FakeSearch(),
+    );
+    addTearDown(viewModel.dispose);
+    await pumpEventQueue();
+
+    expect(viewModel.tracks, hasLength(4));
+    expect(viewModel.uniqueTracks.map((t) => t.id), ['s1_a', 's1_b', 's2_c']);
+    expect(viewModel.uniqueTracks, same(viewModel.uniqueTracks));
+    expect(viewModel.trackCount, 3);
+    expect(viewModel.albumCount, 1);
+    expect(viewModel.artistCount, 1);
+  });
 }
 
 class _FakeSync extends Fake implements SyncMusicCollectionUseCase {}
@@ -43,7 +61,10 @@ class _FakeMusic implements MusicRepository {
   Stream<UnifiedCollection> observeCollection() => Stream.value(
     UnifiedCollection(
       tracks: [for (final list in _tracks.values) ...list],
-      albums: const [],
+      albums: [
+        testAlbum(id: 's1_al', serverId: 's1'),
+        testAlbum(id: 's2_al', serverId: 's2'),
+      ],
       artists: [
         testArtist(id: 's1_ar', serverId: 's1'),
         testArtist(id: 's2_ar', serverId: 's2'),

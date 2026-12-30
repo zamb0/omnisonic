@@ -404,10 +404,13 @@ class _HomePageState extends State<HomePage> {
   Widget _buildRandomTracksSection() {
     return Consumer<MusicLibraryViewModel>(
       builder: (context, viewModel, child) {
-        if (viewModel.tracks.isEmpty) {
+        // One copy of each: two servers with the same track used to show it,
+        // and shuffle it, twice.
+        final tracks = viewModel.uniqueTracks;
+        if (tracks.isEmpty) {
           return _sectionPlaceholder(viewModel, 'Random Tracks');
         }
-        final randomTracks = _randomTracksFrom(viewModel.tracks);
+        final randomTracks = _randomTracksFrom(tracks);
 
         return SliverToBoxAdapter(
           child: Column(
@@ -418,7 +421,7 @@ class _HomePageState extends State<HomePage> {
               _buildSectionHeader(
                 'Random Tracks',
                 actionLabel: 'Shuffle all',
-                onAction: () => _shuffleAll(viewModel.tracks),
+                onAction: () => _shuffleAll(tracks),
               ),
               SizedBox(
                 // Two lines of text in a dense row, at the user's text size.

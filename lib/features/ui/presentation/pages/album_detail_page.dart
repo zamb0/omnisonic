@@ -147,6 +147,8 @@ class _AlbumDetailPageState extends State<AlbumDetailPage>
 
   Widget _buildMobileScaffold(BuildContext context) {
     return CustomScrollView(
+      // So pull-to-refresh works on an album shorter than the screen.
+      physics: const AlwaysScrollableScrollPhysics(),
       slivers: [
         _buildSliverAppBar(),
         SliverToBoxAdapter(child: _buildAlbumHeader(context)),
@@ -165,6 +167,8 @@ class _AlbumDetailPageState extends State<AlbumDetailPage>
   /// conflict callouts, other albums by the same artist) on the right.
   Widget _buildDesktopScaffold(BuildContext context) {
     return CustomScrollView(
+      // So pull-to-refresh works on an album shorter than the screen.
+      physics: const AlwaysScrollableScrollPhysics(),
       slivers: [
         _buildSliverAppBar(),
         // Two sliver columns rather than a Row inside one adapter. The whole
@@ -372,7 +376,19 @@ class _AlbumDetailPageState extends State<AlbumDetailPage>
         itemCount: _tracks.length,
         itemBuilder: (context, index) => KeyedSubtree(
           key: ValueKey(_tracks[index].id),
-          child: _buildTrackTableRow(context, _tracks[index], index),
+          child: Selector<PlaybackViewModel, (bool, bool)>(
+            selector: (_, playback) =>
+                playback.currentTrack?.id == _tracks[index].id
+                ? (true, playback.isPlaying)
+                : (false, false),
+            builder: (context, live, _) => _buildTrackTableRow(
+              context,
+              _tracks[index],
+              index,
+              isCurrent: live.$1,
+              isPlaying: live.$2,
+            ),
+          ),
         ),
       ),
     ];
@@ -409,7 +425,13 @@ class _AlbumDetailPageState extends State<AlbumDetailPage>
     );
   }
 
-  Widget _buildTrackTableRow(BuildContext context, Track track, int index) {
+  Widget _buildTrackTableRow(
+    BuildContext context,
+    Track track,
+    int index, {
+    required bool isCurrent,
+    required bool isPlaying,
+  }) {
     final scheme = Theme.of(context).colorScheme;
     final note = _sourceNotes?[track.id];
     final showSource = _showSourceColumn;
@@ -428,12 +450,17 @@ class _AlbumDetailPageState extends State<AlbumDetailPage>
           children: [
             SizedBox(
               width: 32,
-              child: Text(
-                '${index + 1}',
-                style: OmnisonicTypography.metadata.copyWith(
-                  color: scheme.onSurfaceVariant,
-                ),
-              ),
+              child: isCurrent
+                  ? Align(
+                      alignment: AlignmentDirectional.centerStart,
+                      child: NowPlayingEqualizer(playing: isPlaying),
+                    )
+                  : Text(
+                      '${index + 1}',
+                      style: OmnisonicTypography.metadata.copyWith(
+                        color: scheme.onSurfaceVariant,
+                      ),
+                    ),
             ),
             Expanded(
               flex: 3,
@@ -445,7 +472,7 @@ class _AlbumDetailPageState extends State<AlbumDetailPage>
                     maxLines: 1,
                     overflow: TextOverflow.ellipsis,
                     style: OmnisonicTypography.titleSmall.copyWith(
-                      color: scheme.onSurface,
+                      color: isCurrent ? scheme.primary : scheme.onSurface,
                     ),
                   ),
                   Text(
@@ -981,7 +1008,7 @@ class _AlbumDetailPageState extends State<AlbumDetailPage>
     final scheme = Theme.of(context).colorScheme;
     final quality = _bestQualityFor(variant.id);
     final subtitleParts = [
-      quality?.toString() ?? '${variant.trackCount ?? 0} tracks',
+      quality?.toString() ?? pluralize(variant.trackCount ?? 0, 'track'),
       if (server != null) server.status.toString(),
     ];
 

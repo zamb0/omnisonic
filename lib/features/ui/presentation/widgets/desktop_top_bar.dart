@@ -7,6 +7,7 @@ import '../../../../core/routing/app_router.dart';
 import '../../../../core/routing/search_focus.dart';
 import '../../../music/presentation/viewmodels/music_library_view_model.dart';
 import '../../../../core/utils/animation_utils.dart';
+import '../../../../core/utils/formatters.dart';
 import '../../../servers/presentation/viewmodels/server_management_view_model.dart';
 
 /// Desktop content-column header: a glass search field, the last-sync
@@ -15,7 +16,8 @@ import '../../../servers/presentation/viewmodels/server_management_view_model.da
 /// avatar here that did something different.
 ///
 /// The sidebar deliberately carries no search entry of its own — search is a
-/// content-area concern in the redesign, reachable from anywhere with ⌘K.
+/// content-area concern in the redesign, reachable from anywhere with
+/// ⌘K (Ctrl+K off Apple platforms).
 ///
 /// Transparent over the canvas at rest; once the page has scrolled
 /// [scrolledThreshold] px it fades into a glass bar (L2, `fast`), so rows
@@ -67,66 +69,77 @@ class DesktopTopBar extends StatelessWidget {
     return Padding(
       padding: const EdgeInsets.symmetric(horizontal: OmnisonicSpacing.xs),
       child: Row(
+        mainAxisAlignment: MainAxisAlignment.spaceBetween,
         children: [
           // Not on /search, which has its own field: two search boxes on
           // one screen, only one of which works, is a puzzle.
-          if (!onSearch)
+          if (onSearch)
+            const SizedBox.shrink()
+          else
             Flexible(
               child: ConstrainedBox(
                 constraints: const BoxConstraints(maxWidth: 460),
                 child: _SearchField(),
               ),
             ),
-          const Spacer(),
-          Consumer2<MusicLibraryViewModel, ServerManagementViewModel>(
-            builder: (context, viewModel, servers, child) {
-              return Flexible(
-                child: Padding(
-                  padding: const EdgeInsets.only(right: OmnisonicSpacing.ms),
-                  child: Text(
-                    // Without a server there is no sync to report: it said
-                    // "last sync just now" on a fresh install.
-                    !servers.hasServers
-                        ? 'no servers yet'
-                        : viewModel.isSyncing
-                        ? 'syncing…'
-                        : 'last sync ${_relativeTime(viewModel.lastUpdated)}',
-                    maxLines: 1,
-                    overflow: TextOverflow.ellipsis,
-                    style: OmnisonicTypography.technical.copyWith(
-                      color: scheme.onSurfaceVariant,
-                    ),
-                  ),
+          // One group, pushed to the right edge: as loose children of a
+          // plain row, the width they did not use was a gap after the button.
+          Flexible(
+            child: Row(
+              mainAxisSize: MainAxisSize.min,
+              children: [
+                Consumer2<MusicLibraryViewModel, ServerManagementViewModel>(
+                  builder: (context, viewModel, servers, child) {
+                    return Flexible(
+                      child: Padding(
+                        padding: const EdgeInsets.only(
+                          right: OmnisonicSpacing.ms,
+                        ),
+                        child: Text(
+                          // Without a server there is no sync to report: it said
+                          // "last sync just now" on a fresh install.
+                          !servers.hasServers
+                              ? 'no servers yet'
+                              : viewModel.isSyncing
+                              ? 'syncing…'
+                              : viewModel.lastUpdated == null
+                              ? 'never synced'
+                              : 'last sync '
+                                    '${formatRelativeTime(viewModel.lastUpdated!)}',
+                          maxLines: 1,
+                          overflow: TextOverflow.ellipsis,
+                          style: OmnisonicTypography.technical.copyWith(
+                            color: scheme.onSurfaceVariant,
+                          ),
+                        ),
+                      ),
+                    );
+                  },
                 ),
-              );
-            },
-          ),
-          // Syncs through the library view model, the same path the library
-          // page uses, so the "syncing…" label to the left of this button and
-          // the in-memory collection both reflect what the button started.
-          if (context.select<ServerManagementViewModel, bool>(
-            (vm) => vm.hasServers,
-          ))
-            _GlassButton(
-              label: 'Sync now',
-              onTap: () => context.read<MusicLibraryViewModel>().syncCollection(
-                forceRefresh: true,
-              ),
+                // Syncs through the library view model, the same path the library
+                // page uses, so the "syncing…" label to the left of this button and
+                // the in-memory collection both reflect what the button started.
+                if (context.select<ServerManagementViewModel, bool>(
+                  (vm) => vm.hasServers,
+                ))
+                  _GlassButton(
+                    label: 'Sync now',
+                    // A second tap while it runs did nothing.
+                    onTap:
+                        context.select<MusicLibraryViewModel, bool>(
+                          (vm) => vm.isSyncing,
+                        )
+                        ? null
+                        : () => context
+                              .read<MusicLibraryViewModel>()
+                              .syncCollection(forceRefresh: true),
+                  ),
+              ],
             ),
+          ),
         ],
       ),
     );
-  }
-
-  /// "4 min ago" / "2 h ago" — deliberately coarse, since the exact second a
-  /// sync finished is never actionable.
-  static String _relativeTime(DateTime? at) {
-    if (at == null) return 'never';
-    final elapsed = DateTime.now().difference(at);
-    if (elapsed.inMinutes < 1) return 'just now';
-    if (elapsed.inMinutes < 60) return '${elapsed.inMinutes} min ago';
-    if (elapsed.inHours < 24) return '${elapsed.inHours} h ago';
-    return '${elapsed.inDays} d ago';
   }
 }
 
@@ -178,7 +191,11 @@ class _SearchField extends StatelessWidget {
               border: Border.all(color: OmnisonicSurfaces.of(context).hairline),
             ),
             child: Text(
-              '⌘K',
+              // The browser's platform too, on the web.
+              switch (Theme.of(context).platform) {
+                TargetPlatform.macOS || TargetPlatform.iOS => '⌘K',
+                _ => 'Ctrl+K',
+              },
               style: OmnisonicTypography.technicalSmall.copyWith(
                 color: scheme.onSurfaceVariant,
               ),
@@ -195,7 +212,7 @@ class _GlassButton extends StatelessWidget {
   const _GlassButton({required this.label, required this.onTap});
 
   final String label;
-  final VoidCallback onTap;
+  final VoidCallback? onTap;
 
   @override
   Widget build(BuildContext context) {
@@ -211,7 +228,7 @@ class _GlassButton extends StatelessWidget {
       child: Text(
         label,
         style: OmnisonicTypography.glassButton.copyWith(
-          color: scheme.onSurface,
+          color: onTap == null ? scheme.onSurfaceVariant : scheme.onSurface,
         ),
       ),
     );

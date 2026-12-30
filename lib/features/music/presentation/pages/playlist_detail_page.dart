@@ -162,14 +162,15 @@ class _PlaylistDetailPageState extends State<PlaylistDetailPage>
       title: playlist.name,
       leading: BackButton(onPressed: _leave),
       actions: [
-        IconButton(
-          icon: Icon(
-            _isReorderMode ? OmnisonicIcons.check : OmnisonicIcons.reorder,
+        if (_isReorderMode || playlist.trackCount > 1)
+          IconButton(
+            icon: Icon(
+              _isReorderMode ? OmnisonicIcons.check : OmnisonicIcons.reorder,
+            ),
+            isSelected: _isReorderMode,
+            onPressed: () => setState(() => _isReorderMode = !_isReorderMode),
+            tooltip: _isReorderMode ? 'Done reordering' : 'Reorder tracks',
           ),
-          isSelected: _isReorderMode,
-          onPressed: () => setState(() => _isReorderMode = !_isReorderMode),
-          tooltip: _isReorderMode ? 'Done reordering' : 'Reorder tracks',
-        ),
         MenuAnchor(
           reservedPadding: OmnisonicInsets.menuScreen,
           builder: (context, controller, child) => IconButton(

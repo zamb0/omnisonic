@@ -3,6 +3,7 @@ import 'package:provider/provider.dart';
 
 import '../../../../core/design_system/design_system.dart';
 import '../../../../core/services/offline_mode_service.dart';
+import '../../../../core/utils/formatters.dart';
 import '../../../ui/presentation/widgets/chips.dart';
 import '../viewmodels/offline_mode_view_model.dart';
 
@@ -197,8 +198,8 @@ class OfflineModeBanner extends StatelessWidget {
         if (!viewModel.isOffline) return const SizedBox.shrink();
 
         return Padding(
-          padding: const EdgeInsets.symmetric(
-            horizontal: OmnisonicSpacing.md,
+          padding: EdgeInsets.symmetric(
+            horizontal: PageGutter.of(context),
             vertical: OmnisonicSpacing.sm,
           ),
           child: InlineBanner(
@@ -206,7 +207,8 @@ class OfflineModeBanner extends StatelessWidget {
             icon: OmnisonicIcons.cloudOff,
             title: "You're offline",
             message:
-                'Showing the ${viewModel.offlineTrackCount} tracks saved on '
+                'Showing the '
+                '${pluralize(viewModel.offlineTrackCount, 'track')} saved on '
                 'this device.',
             action: TextButton(
               onPressed: viewModel.checkConnectivity,

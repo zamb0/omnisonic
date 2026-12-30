@@ -37,7 +37,7 @@ String formatRelativeTime(DateTime time, {DateTime? now}) {
   if (difference.inDays > 0) return '${difference.inDays}d ago';
   if (difference.inHours > 0) return '${difference.inHours}h ago';
   if (difference.inMinutes > 0) return '${difference.inMinutes}m ago';
-  return 'Just now';
+  return 'just now';
 }
 
 /// `1 track`, `3 tracks`. [plural] defaults to [singular] + `s`.

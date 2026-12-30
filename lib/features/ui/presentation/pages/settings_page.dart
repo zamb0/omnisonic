@@ -10,6 +10,7 @@ import '../../../../core/services/device_identity.dart';
 import '../../../../core/services/download_preferences_service.dart';
 import '../../../playback/presentation/viewmodels/playback_view_model.dart';
 import '../../../servers/presentation/viewmodels/server_management_view_model.dart';
+import '../../../../core/utils/formatters.dart';
 import '../../../../core/utils/haptics.dart';
 import '../../../../core/utils/web_support.dart';
 import '../../../../core/di/injection_container.dart';
@@ -269,18 +270,17 @@ class SettingsPage extends StatelessWidget {
         },
       ),
       if (_hasProvider<OfflineModeViewModel>(context))
-        if (_hasProvider<OfflineModeViewModel>(context))
-          Consumer<OfflineModeViewModel>(
-            builder: (context, offline, child) => SwitchListTile(
-              secondary: const Icon(OmnisonicIcons.cloudOff),
-              title: const Text('Offline mode'),
-              subtitle: const Text(
-                'Use only what is downloaded, even with a connection',
-              ),
-              value: offline.isForcedOffline,
-              onChanged: offline.setOfflineMode,
+        Consumer<OfflineModeViewModel>(
+          builder: (context, offline, child) => SwitchListTile(
+            secondary: const Icon(OmnisonicIcons.cloudOff),
+            title: const Text('Offline mode'),
+            subtitle: const Text(
+              'Use only what is downloaded, even with a connection',
             ),
+            value: offline.isForcedOffline,
+            onChanged: offline.setOfflineMode,
           ),
+        ),
       _clearArtworkTile(context),
       ListTile(
         leading: const Icon(OmnisonicIcons.downloadOutline),
@@ -305,14 +305,17 @@ class SettingsPage extends StatelessWidget {
     return Consumer<ServerManagementViewModel>(
       builder: (context, viewModel, child) {
         final count = viewModel.serverCount;
+        final online = viewModel.onlineServerCount;
         return _group([
           ListTile(
             leading: const Icon(OmnisonicIcons.dnsOutline),
             title: const Text('Servers'),
             subtitle: Text(
               count == 0
-                  ? 'No servers connected'
-                  : '$count server${count == 1 ? '' : 's'} connected',
+                  ? 'No servers yet'
+                  : online == count
+                  ? '${pluralize(count, 'server')} connected'
+                  : '$online of ${pluralize(count, 'server')} connected',
             ),
             trailing: const Icon(OmnisonicIcons.chevronRight),
             onTap: () => context.push(AppRouter.servers),

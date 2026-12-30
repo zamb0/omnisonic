@@ -86,6 +86,8 @@ class _ArtistDetailPageState extends State<ArtistDetailPage>
           onNotification: onHeaderScroll,
           child: EntranceScope(
             child: CustomScrollView(
+              // So pull-to-refresh works with only a few albums.
+              physics: const AlwaysScrollableScrollPhysics(),
               slivers: [
                 collapsingAppBar(
                   context,

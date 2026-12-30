@@ -45,7 +45,19 @@ class _ArtistDetailPageState extends State<ArtistDetailPage>
 
     try {
       final library = context.read<MusicLibraryViewModel>();
-      final artistAlbums = await library.getArtistAlbums(widget.artist.id);
+      final result = await library.getArtistAlbums(widget.artist.id);
+      if (!mounted) return;
+      if (result.failureOrNull case final failure?) {
+        setState(() {
+          _errorMessage = describeFailure(
+            failure,
+            action: "load this artist's albums",
+          );
+          _isLoading = false;
+        });
+        return;
+      }
+      final artistAlbums = result.valueOrNull!;
 
       // Sort albums by year (newest first), then by title
       artistAlbums.sort((a, b) {
@@ -60,7 +72,6 @@ class _ArtistDetailPageState extends State<ArtistDetailPage>
         return LibrarySortService.compareNames(a.title, b.title);
       });
 
-      if (!mounted) return;
       setState(() {
         _albums = artistAlbums;
         _isLoading = false;

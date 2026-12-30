@@ -3,18 +3,20 @@
 // Do not manually edit this file.
 
 // ignore_for_file: no_leading_underscores_for_library_prefixes
-import 'dart:async' as _i6;
-import 'dart:ui' as _i7;
+import 'dart:async' as _i7;
+import 'dart:ui' as _i8;
 
+import 'package:dartz/dartz.dart' as _i4;
 import 'package:flutter/foundation.dart' as _i3;
 import 'package:mockito/mockito.dart' as _i1;
-import 'package:mockito/src/dummies.dart' as _i9;
-import 'package:omnisonic/core/entities/entities.dart' as _i5;
+import 'package:mockito/src/dummies.dart' as _i10;
+import 'package:omnisonic/core/entities/entities.dart' as _i6;
+import 'package:omnisonic/core/errors/errors.dart' as _i11;
 import 'package:omnisonic/core/repositories/repositories.dart' as _i2;
 import 'package:omnisonic/features/music/presentation/viewmodels/music_library_view_model.dart'
-    as _i8;
+    as _i9;
 import 'package:omnisonic/features/playback/presentation/viewmodels/playback_view_model.dart'
-    as _i4;
+    as _i5;
 
 // ignore_for_file: type=lint
 // ignore_for_file: avoid_redundant_argument_values
@@ -47,10 +49,15 @@ class _FakeValueListenable_2<T> extends _i1.SmartFake
     : super(parent, parentInvocation);
 }
 
+class _FakeEither_3<L, R> extends _i1.SmartFake implements _i4.Either<L, R> {
+  _FakeEither_3(Object parent, Invocation parentInvocation)
+    : super(parent, parentInvocation);
+}
+
 /// A class which mocks [PlaybackViewModel].
 ///
 /// See the documentation for Mockito's code generation for more information.
-class MockPlaybackViewModel extends _i1.Mock implements _i4.PlaybackViewModel {
+class MockPlaybackViewModel extends _i1.Mock implements _i5.PlaybackViewModel {
   @override
   _i2.PlaybackState get playbackState =>
       (super.noSuchMethod(
@@ -133,13 +140,13 @@ class MockPlaybackViewModel extends _i1.Mock implements _i4.PlaybackViewModel {
           as Duration);
 
   @override
-  List<_i5.Track> get queue =>
+  List<_i6.Track> get queue =>
       (super.noSuchMethod(
             Invocation.getter(#queue),
-            returnValue: <_i5.Track>[],
-            returnValueForMissingStub: <_i5.Track>[],
+            returnValue: <_i6.Track>[],
+            returnValueForMissingStub: <_i6.Track>[],
           )
-          as List<_i5.Track>);
+          as List<_i6.Track>);
 
   @override
   int get currentIndex =>
@@ -250,22 +257,22 @@ class MockPlaybackViewModel extends _i1.Mock implements _i4.PlaybackViewModel {
           as bool);
 
   @override
-  _i5.AudioQuality get currentQuality =>
+  _i6.AudioQuality get currentQuality =>
       (super.noSuchMethod(
             Invocation.getter(#currentQuality),
-            returnValue: _i5.AudioQuality.low,
-            returnValueForMissingStub: _i5.AudioQuality.low,
+            returnValue: _i6.AudioQuality.low,
+            returnValueForMissingStub: _i6.AudioQuality.low,
           )
-          as _i5.AudioQuality);
+          as _i6.AudioQuality);
 
   @override
-  _i5.AudioQuality get maxQuality =>
+  _i6.AudioQuality get maxQuality =>
       (super.noSuchMethod(
             Invocation.getter(#maxQuality),
-            returnValue: _i5.AudioQuality.low,
-            returnValueForMissingStub: _i5.AudioQuality.low,
+            returnValue: _i6.AudioQuality.low,
+            returnValueForMissingStub: _i6.AudioQuality.low,
           )
-          as _i5.AudioQuality);
+          as _i6.AudioQuality);
 
   @override
   double get streamingQualityRatio =>
@@ -331,18 +338,18 @@ class MockPlaybackViewModel extends _i1.Mock implements _i4.PlaybackViewModel {
   );
 
   @override
-  _i6.Future<void> continueRemoteSession() =>
+  _i7.Future<void> continueRemoteSession() =>
       (super.noSuchMethod(
             Invocation.method(#continueRemoteSession, []),
-            returnValue: _i6.Future<void>.value(),
-            returnValueForMissingStub: _i6.Future<void>.value(),
+            returnValue: _i7.Future<void>.value(),
+            returnValueForMissingStub: _i7.Future<void>.value(),
           )
-          as _i6.Future<void>);
+          as _i7.Future<void>);
 
   @override
-  _i6.Future<void> playTrack(
-    _i5.Track? track, {
-    List<_i5.Track>? queue,
+  _i7.Future<void> playTrack(
+    _i6.Track? track, {
+    List<_i6.Track>? queue,
     int? startIndex,
     bool? useBestSource = true,
     bool? allowFallback = true,
@@ -358,199 +365,199 @@ class MockPlaybackViewModel extends _i1.Mock implements _i4.PlaybackViewModel {
                 #allowFallback: allowFallback,
               },
             ),
-            returnValue: _i6.Future<void>.value(),
-            returnValueForMissingStub: _i6.Future<void>.value(),
+            returnValue: _i7.Future<void>.value(),
+            returnValueForMissingStub: _i7.Future<void>.value(),
           )
-          as _i6.Future<void>);
+          as _i7.Future<void>);
 
   @override
-  _i6.Future<void> pause() =>
+  _i7.Future<void> pause() =>
       (super.noSuchMethod(
             Invocation.method(#pause, []),
-            returnValue: _i6.Future<void>.value(),
-            returnValueForMissingStub: _i6.Future<void>.value(),
+            returnValue: _i7.Future<void>.value(),
+            returnValueForMissingStub: _i7.Future<void>.value(),
           )
-          as _i6.Future<void>);
+          as _i7.Future<void>);
 
   @override
-  _i6.Future<void> resume() =>
+  _i7.Future<void> resume() =>
       (super.noSuchMethod(
             Invocation.method(#resume, []),
-            returnValue: _i6.Future<void>.value(),
-            returnValueForMissingStub: _i6.Future<void>.value(),
+            returnValue: _i7.Future<void>.value(),
+            returnValueForMissingStub: _i7.Future<void>.value(),
           )
-          as _i6.Future<void>);
+          as _i7.Future<void>);
 
   @override
-  _i6.Future<void> togglePlayPause() =>
+  _i7.Future<void> togglePlayPause() =>
       (super.noSuchMethod(
             Invocation.method(#togglePlayPause, []),
-            returnValue: _i6.Future<void>.value(),
-            returnValueForMissingStub: _i6.Future<void>.value(),
+            returnValue: _i7.Future<void>.value(),
+            returnValueForMissingStub: _i7.Future<void>.value(),
           )
-          as _i6.Future<void>);
+          as _i7.Future<void>);
 
   @override
-  _i6.Future<void> stop() =>
+  _i7.Future<void> stop() =>
       (super.noSuchMethod(
             Invocation.method(#stop, []),
-            returnValue: _i6.Future<void>.value(),
-            returnValueForMissingStub: _i6.Future<void>.value(),
+            returnValue: _i7.Future<void>.value(),
+            returnValueForMissingStub: _i7.Future<void>.value(),
           )
-          as _i6.Future<void>);
+          as _i7.Future<void>);
 
   @override
-  _i6.Future<void> seek(Duration? position) =>
+  _i7.Future<void> seek(Duration? position) =>
       (super.noSuchMethod(
             Invocation.method(#seek, [position]),
-            returnValue: _i6.Future<void>.value(),
-            returnValueForMissingStub: _i6.Future<void>.value(),
+            returnValue: _i7.Future<void>.value(),
+            returnValueForMissingStub: _i7.Future<void>.value(),
           )
-          as _i6.Future<void>);
+          as _i7.Future<void>);
 
   @override
-  _i6.Future<void> seekToProgress(double? progress) =>
+  _i7.Future<void> seekToProgress(double? progress) =>
       (super.noSuchMethod(
             Invocation.method(#seekToProgress, [progress]),
-            returnValue: _i6.Future<void>.value(),
-            returnValueForMissingStub: _i6.Future<void>.value(),
+            returnValue: _i7.Future<void>.value(),
+            returnValueForMissingStub: _i7.Future<void>.value(),
           )
-          as _i6.Future<void>);
+          as _i7.Future<void>);
 
   @override
-  _i6.Future<void> skipToNext() =>
+  _i7.Future<void> skipToNext() =>
       (super.noSuchMethod(
             Invocation.method(#skipToNext, []),
-            returnValue: _i6.Future<void>.value(),
-            returnValueForMissingStub: _i6.Future<void>.value(),
+            returnValue: _i7.Future<void>.value(),
+            returnValueForMissingStub: _i7.Future<void>.value(),
           )
-          as _i6.Future<void>);
+          as _i7.Future<void>);
 
   @override
-  _i6.Future<void> skipToPrevious() =>
+  _i7.Future<void> skipToPrevious() =>
       (super.noSuchMethod(
             Invocation.method(#skipToPrevious, []),
-            returnValue: _i6.Future<void>.value(),
-            returnValueForMissingStub: _i6.Future<void>.value(),
+            returnValue: _i7.Future<void>.value(),
+            returnValueForMissingStub: _i7.Future<void>.value(),
           )
-          as _i6.Future<void>);
+          as _i7.Future<void>);
 
   @override
-  _i6.Future<void> setQueue(List<_i5.Track>? tracks, {int? startIndex = 0}) =>
+  _i7.Future<void> setQueue(List<_i6.Track>? tracks, {int? startIndex = 0}) =>
       (super.noSuchMethod(
             Invocation.method(#setQueue, [tracks], {#startIndex: startIndex}),
-            returnValue: _i6.Future<void>.value(),
-            returnValueForMissingStub: _i6.Future<void>.value(),
+            returnValue: _i7.Future<void>.value(),
+            returnValueForMissingStub: _i7.Future<void>.value(),
           )
-          as _i6.Future<void>);
+          as _i7.Future<void>);
 
   @override
-  _i6.Future<void> addToQueue(_i5.Track? track) =>
+  _i7.Future<void> addToQueue(_i6.Track? track) =>
       (super.noSuchMethod(
             Invocation.method(#addToQueue, [track]),
-            returnValue: _i6.Future<void>.value(),
-            returnValueForMissingStub: _i6.Future<void>.value(),
+            returnValue: _i7.Future<void>.value(),
+            returnValueForMissingStub: _i7.Future<void>.value(),
           )
-          as _i6.Future<void>);
+          as _i7.Future<void>);
 
   @override
-  _i6.Future<void> insertInQueue(_i5.Track? track, int? index) =>
+  _i7.Future<void> insertInQueue(_i6.Track? track, int? index) =>
       (super.noSuchMethod(
             Invocation.method(#insertInQueue, [track, index]),
-            returnValue: _i6.Future<void>.value(),
-            returnValueForMissingStub: _i6.Future<void>.value(),
+            returnValue: _i7.Future<void>.value(),
+            returnValueForMissingStub: _i7.Future<void>.value(),
           )
-          as _i6.Future<void>);
+          as _i7.Future<void>);
 
   @override
-  _i6.Future<void> removeFromQueue(int? index) =>
+  _i7.Future<void> removeFromQueue(int? index) =>
       (super.noSuchMethod(
             Invocation.method(#removeFromQueue, [index]),
-            returnValue: _i6.Future<void>.value(),
-            returnValueForMissingStub: _i6.Future<void>.value(),
+            returnValue: _i7.Future<void>.value(),
+            returnValueForMissingStub: _i7.Future<void>.value(),
           )
-          as _i6.Future<void>);
+          as _i7.Future<void>);
 
   @override
-  _i6.Future<void> reorderQueueItem(int? oldIndex, int? newIndex) =>
+  _i7.Future<void> reorderQueueItem(int? oldIndex, int? newIndex) =>
       (super.noSuchMethod(
             Invocation.method(#reorderQueueItem, [oldIndex, newIndex]),
-            returnValue: _i6.Future<void>.value(),
-            returnValueForMissingStub: _i6.Future<void>.value(),
+            returnValue: _i7.Future<void>.value(),
+            returnValueForMissingStub: _i7.Future<void>.value(),
           )
-          as _i6.Future<void>);
+          as _i7.Future<void>);
 
   @override
-  _i6.Future<void> clearQueue() =>
+  _i7.Future<void> clearQueue() =>
       (super.noSuchMethod(
             Invocation.method(#clearQueue, []),
-            returnValue: _i6.Future<void>.value(),
-            returnValueForMissingStub: _i6.Future<void>.value(),
+            returnValue: _i7.Future<void>.value(),
+            returnValueForMissingStub: _i7.Future<void>.value(),
           )
-          as _i6.Future<void>);
+          as _i7.Future<void>);
 
   @override
-  _i6.Future<void> shuffleQueue() =>
+  _i7.Future<void> shuffleQueue() =>
       (super.noSuchMethod(
             Invocation.method(#shuffleQueue, []),
-            returnValue: _i6.Future<void>.value(),
-            returnValueForMissingStub: _i6.Future<void>.value(),
+            returnValue: _i7.Future<void>.value(),
+            returnValueForMissingStub: _i7.Future<void>.value(),
           )
-          as _i6.Future<void>);
+          as _i7.Future<void>);
 
   @override
-  _i6.Future<void> setRepeatMode(_i2.RepeatMode? mode) =>
+  _i7.Future<void> setRepeatMode(_i2.RepeatMode? mode) =>
       (super.noSuchMethod(
             Invocation.method(#setRepeatMode, [mode]),
-            returnValue: _i6.Future<void>.value(),
-            returnValueForMissingStub: _i6.Future<void>.value(),
+            returnValue: _i7.Future<void>.value(),
+            returnValueForMissingStub: _i7.Future<void>.value(),
           )
-          as _i6.Future<void>);
+          as _i7.Future<void>);
 
   @override
-  _i6.Future<void> toggleRepeatMode() =>
+  _i7.Future<void> toggleRepeatMode() =>
       (super.noSuchMethod(
             Invocation.method(#toggleRepeatMode, []),
-            returnValue: _i6.Future<void>.value(),
-            returnValueForMissingStub: _i6.Future<void>.value(),
+            returnValue: _i7.Future<void>.value(),
+            returnValueForMissingStub: _i7.Future<void>.value(),
           )
-          as _i6.Future<void>);
+          as _i7.Future<void>);
 
   @override
-  _i6.Future<void> setShuffleMode(bool? enabled) =>
+  _i7.Future<void> setShuffleMode(bool? enabled) =>
       (super.noSuchMethod(
             Invocation.method(#setShuffleMode, [enabled]),
-            returnValue: _i6.Future<void>.value(),
-            returnValueForMissingStub: _i6.Future<void>.value(),
+            returnValue: _i7.Future<void>.value(),
+            returnValueForMissingStub: _i7.Future<void>.value(),
           )
-          as _i6.Future<void>);
+          as _i7.Future<void>);
 
   @override
-  _i6.Future<void> toggleShuffleMode() =>
+  _i7.Future<void> toggleShuffleMode() =>
       (super.noSuchMethod(
             Invocation.method(#toggleShuffleMode, []),
-            returnValue: _i6.Future<void>.value(),
-            returnValueForMissingStub: _i6.Future<void>.value(),
+            returnValue: _i7.Future<void>.value(),
+            returnValueForMissingStub: _i7.Future<void>.value(),
           )
-          as _i6.Future<void>);
+          as _i7.Future<void>);
 
   @override
-  _i6.Future<void> setVolume(double? volume) =>
+  _i7.Future<void> setVolume(double? volume) =>
       (super.noSuchMethod(
             Invocation.method(#setVolume, [volume]),
-            returnValue: _i6.Future<void>.value(),
-            returnValueForMissingStub: _i6.Future<void>.value(),
+            returnValue: _i7.Future<void>.value(),
+            returnValueForMissingStub: _i7.Future<void>.value(),
           )
-          as _i6.Future<void>);
+          as _i7.Future<void>);
 
   @override
-  _i6.Future<void> jumpToTrack(int? index) =>
+  _i7.Future<void> jumpToTrack(int? index) =>
       (super.noSuchMethod(
             Invocation.method(#jumpToTrack, [index]),
-            returnValue: _i6.Future<void>.value(),
-            returnValueForMissingStub: _i6.Future<void>.value(),
+            returnValue: _i7.Future<void>.value(),
+            returnValueForMissingStub: _i7.Future<void>.value(),
           )
-          as _i6.Future<void>);
+          as _i7.Future<void>);
 
   @override
   void clearError() => super.noSuchMethod(
@@ -559,7 +566,7 @@ class MockPlaybackViewModel extends _i1.Mock implements _i4.PlaybackViewModel {
   );
 
   @override
-  bool isFavorite(_i5.Track? track) =>
+  bool isFavorite(_i6.Track? track) =>
       (super.noSuchMethod(
             Invocation.method(#isFavorite, [track]),
             returnValue: false,
@@ -577,16 +584,16 @@ class MockPlaybackViewModel extends _i1.Mock implements _i4.PlaybackViewModel {
           as bool);
 
   @override
-  _i6.Future<void> toggleFavorite(_i5.Track? track) =>
+  _i7.Future<void> toggleFavorite(_i6.Track? track) =>
       (super.noSuchMethod(
             Invocation.method(#toggleFavorite, [track]),
-            returnValue: _i6.Future<void>.value(),
-            returnValueForMissingStub: _i6.Future<void>.value(),
+            returnValue: _i7.Future<void>.value(),
+            returnValueForMissingStub: _i7.Future<void>.value(),
           )
-          as _i6.Future<void>);
+          as _i7.Future<void>);
 
   @override
-  int ratingOf(_i5.Track? track) =>
+  int ratingOf(_i6.Track? track) =>
       (super.noSuchMethod(
             Invocation.method(#ratingOf, [track]),
             returnValue: 0,
@@ -604,13 +611,13 @@ class MockPlaybackViewModel extends _i1.Mock implements _i4.PlaybackViewModel {
           as bool);
 
   @override
-  _i6.Future<void> setRating(_i5.Track? track, int? rating) =>
+  _i7.Future<void> setRating(_i6.Track? track, int? rating) =>
       (super.noSuchMethod(
             Invocation.method(#setRating, [track, rating]),
-            returnValue: _i6.Future<void>.value(),
-            returnValueForMissingStub: _i6.Future<void>.value(),
+            returnValue: _i7.Future<void>.value(),
+            returnValueForMissingStub: _i7.Future<void>.value(),
           )
-          as _i6.Future<void>);
+          as _i7.Future<void>);
 
   @override
   void dispose() => super.noSuchMethod(
@@ -619,13 +626,13 @@ class MockPlaybackViewModel extends _i1.Mock implements _i4.PlaybackViewModel {
   );
 
   @override
-  void addListener(_i7.VoidCallback? listener) => super.noSuchMethod(
+  void addListener(_i8.VoidCallback? listener) => super.noSuchMethod(
     Invocation.method(#addListener, [listener]),
     returnValueForMissingStub: null,
   );
 
   @override
-  void removeListener(_i7.VoidCallback? listener) => super.noSuchMethod(
+  void removeListener(_i8.VoidCallback? listener) => super.noSuchMethod(
     Invocation.method(#removeListener, [listener]),
     returnValueForMissingStub: null,
   );
@@ -635,132 +642,132 @@ class MockPlaybackViewModel extends _i1.Mock implements _i4.PlaybackViewModel {
 ///
 /// See the documentation for Mockito's code generation for more information.
 class MockMusicLibraryViewModel extends _i1.Mock
-    implements _i8.MusicLibraryViewModel {
+    implements _i9.MusicLibraryViewModel {
   @override
-  List<_i5.Track> get tracks =>
+  List<_i6.Track> get tracks =>
       (super.noSuchMethod(
             Invocation.getter(#tracks),
-            returnValue: <_i5.Track>[],
-            returnValueForMissingStub: <_i5.Track>[],
+            returnValue: <_i6.Track>[],
+            returnValueForMissingStub: <_i6.Track>[],
           )
-          as List<_i5.Track>);
+          as List<_i6.Track>);
 
   @override
-  List<_i5.Album> get albums =>
+  List<_i6.Album> get albums =>
       (super.noSuchMethod(
             Invocation.getter(#albums),
-            returnValue: <_i5.Album>[],
-            returnValueForMissingStub: <_i5.Album>[],
+            returnValue: <_i6.Album>[],
+            returnValueForMissingStub: <_i6.Album>[],
           )
-          as List<_i5.Album>);
+          as List<_i6.Album>);
 
   @override
-  List<_i5.Artist> get artists =>
+  List<_i6.Artist> get artists =>
       (super.noSuchMethod(
             Invocation.getter(#artists),
-            returnValue: <_i5.Artist>[],
-            returnValueForMissingStub: <_i5.Artist>[],
+            returnValue: <_i6.Artist>[],
+            returnValueForMissingStub: <_i6.Artist>[],
           )
-          as List<_i5.Artist>);
+          as List<_i6.Artist>);
 
   @override
-  List<_i5.Artist> get allArtists =>
+  List<_i6.Artist> get allArtists =>
       (super.noSuchMethod(
             Invocation.getter(#allArtists),
-            returnValue: <_i5.Artist>[],
-            returnValueForMissingStub: <_i5.Artist>[],
+            returnValue: <_i6.Artist>[],
+            returnValueForMissingStub: <_i6.Artist>[],
           )
-          as List<_i5.Artist>);
+          as List<_i6.Artist>);
 
   @override
-  List<_i5.Track> get recentlyPlayed =>
+  List<_i6.Track> get recentlyPlayed =>
       (super.noSuchMethod(
             Invocation.getter(#recentlyPlayed),
-            returnValue: <_i5.Track>[],
-            returnValueForMissingStub: <_i5.Track>[],
+            returnValue: <_i6.Track>[],
+            returnValueForMissingStub: <_i6.Track>[],
           )
-          as List<_i5.Track>);
+          as List<_i6.Track>);
 
   @override
-  List<_i5.Track> get recentlyAdded =>
+  List<_i6.Track> get recentlyAdded =>
       (super.noSuchMethod(
             Invocation.getter(#recentlyAdded),
-            returnValue: <_i5.Track>[],
-            returnValueForMissingStub: <_i5.Track>[],
+            returnValue: <_i6.Track>[],
+            returnValueForMissingStub: <_i6.Track>[],
           )
-          as List<_i5.Track>);
+          as List<_i6.Track>);
 
   @override
-  List<_i5.Track> get mostPlayed =>
+  List<_i6.Track> get mostPlayed =>
       (super.noSuchMethod(
             Invocation.getter(#mostPlayed),
-            returnValue: <_i5.Track>[],
-            returnValueForMissingStub: <_i5.Track>[],
+            returnValue: <_i6.Track>[],
+            returnValueForMissingStub: <_i6.Track>[],
           )
-          as List<_i5.Track>);
+          as List<_i6.Track>);
 
   @override
-  List<_i5.Album> get recentlyAddedAlbums =>
+  List<_i6.Album> get recentlyAddedAlbums =>
       (super.noSuchMethod(
             Invocation.getter(#recentlyAddedAlbums),
-            returnValue: <_i5.Album>[],
-            returnValueForMissingStub: <_i5.Album>[],
+            returnValue: <_i6.Album>[],
+            returnValueForMissingStub: <_i6.Album>[],
           )
-          as List<_i5.Album>);
+          as List<_i6.Album>);
 
   @override
-  List<_i5.Album> get recentlyPlayedAlbums =>
+  List<_i6.Album> get recentlyPlayedAlbums =>
       (super.noSuchMethod(
             Invocation.getter(#recentlyPlayedAlbums),
-            returnValue: <_i5.Album>[],
-            returnValueForMissingStub: <_i5.Album>[],
+            returnValue: <_i6.Album>[],
+            returnValueForMissingStub: <_i6.Album>[],
           )
-          as List<_i5.Album>);
+          as List<_i6.Album>);
 
   @override
-  List<_i5.Album> get mostPlayedAlbums =>
+  List<_i6.Album> get mostPlayedAlbums =>
       (super.noSuchMethod(
             Invocation.getter(#mostPlayedAlbums),
-            returnValue: <_i5.Album>[],
-            returnValueForMissingStub: <_i5.Album>[],
+            returnValue: <_i6.Album>[],
+            returnValueForMissingStub: <_i6.Album>[],
           )
-          as List<_i5.Album>);
+          as List<_i6.Album>);
 
   @override
-  List<_i5.Album> get starredAlbums =>
+  List<_i6.Album> get starredAlbums =>
       (super.noSuchMethod(
             Invocation.getter(#starredAlbums),
-            returnValue: <_i5.Album>[],
-            returnValueForMissingStub: <_i5.Album>[],
+            returnValue: <_i6.Album>[],
+            returnValueForMissingStub: <_i6.Album>[],
           )
-          as List<_i5.Album>);
+          as List<_i6.Album>);
 
   @override
-  List<_i5.Artist> get starredArtists =>
+  List<_i6.Artist> get starredArtists =>
       (super.noSuchMethod(
             Invocation.getter(#starredArtists),
-            returnValue: <_i5.Artist>[],
-            returnValueForMissingStub: <_i5.Artist>[],
+            returnValue: <_i6.Artist>[],
+            returnValueForMissingStub: <_i6.Artist>[],
           )
-          as List<_i5.Artist>);
+          as List<_i6.Artist>);
 
   @override
-  List<_i5.Track> get starredTracks =>
+  List<_i6.Track> get starredTracks =>
       (super.noSuchMethod(
             Invocation.getter(#starredTracks),
-            returnValue: <_i5.Track>[],
-            returnValueForMissingStub: <_i5.Track>[],
+            returnValue: <_i6.Track>[],
+            returnValueForMissingStub: <_i6.Track>[],
           )
-          as List<_i5.Track>);
+          as List<_i6.Track>);
 
   @override
-  List<_i5.Genre> get genres =>
+  List<_i6.Genre> get genres =>
       (super.noSuchMethod(
             Invocation.getter(#genres),
-            returnValue: <_i5.Genre>[],
-            returnValueForMissingStub: <_i5.Genre>[],
+            returnValue: <_i6.Genre>[],
+            returnValueForMissingStub: <_i6.Genre>[],
           )
-          as List<_i5.Genre>);
+          as List<_i6.Genre>);
 
   @override
   bool get showStarredOnly =>
@@ -793,11 +800,11 @@ class MockMusicLibraryViewModel extends _i1.Mock
   String get searchQuery =>
       (super.noSuchMethod(
             Invocation.getter(#searchQuery),
-            returnValue: _i9.dummyValue<String>(
+            returnValue: _i10.dummyValue<String>(
               this,
               Invocation.getter(#searchQuery),
             ),
-            returnValueForMissingStub: _i9.dummyValue<String>(
+            returnValueForMissingStub: _i10.dummyValue<String>(
               this,
               Invocation.getter(#searchQuery),
             ),
@@ -859,31 +866,31 @@ class MockMusicLibraryViewModel extends _i1.Mock
           as int);
 
   @override
-  List<_i5.Album> get filteredAlbums =>
+  List<_i6.Album> get filteredAlbums =>
       (super.noSuchMethod(
             Invocation.getter(#filteredAlbums),
-            returnValue: <_i5.Album>[],
-            returnValueForMissingStub: <_i5.Album>[],
+            returnValue: <_i6.Album>[],
+            returnValueForMissingStub: <_i6.Album>[],
           )
-          as List<_i5.Album>);
+          as List<_i6.Album>);
 
   @override
-  List<_i5.Artist> get filteredArtists =>
+  List<_i6.Artist> get filteredArtists =>
       (super.noSuchMethod(
             Invocation.getter(#filteredArtists),
-            returnValue: <_i5.Artist>[],
-            returnValueForMissingStub: <_i5.Artist>[],
+            returnValue: <_i6.Artist>[],
+            returnValueForMissingStub: <_i6.Artist>[],
           )
-          as List<_i5.Artist>);
+          as List<_i6.Artist>);
 
   @override
-  List<_i5.Track> get filteredTracks =>
+  List<_i6.Track> get filteredTracks =>
       (super.noSuchMethod(
             Invocation.getter(#filteredTracks),
-            returnValue: <_i5.Track>[],
-            returnValueForMissingStub: <_i5.Track>[],
+            returnValue: <_i6.Track>[],
+            returnValueForMissingStub: <_i6.Track>[],
           )
-          as List<_i5.Track>);
+          as List<_i6.Track>);
 
   @override
   bool get hasListeners =>
@@ -904,15 +911,15 @@ class MockMusicLibraryViewModel extends _i1.Mock
           as List<String>);
 
   @override
-  _i5.Artist? artistById(String? id) =>
+  _i6.Artist? artistById(String? id) =>
       (super.noSuchMethod(
             Invocation.method(#artistById, [id]),
             returnValueForMissingStub: null,
           )
-          as _i5.Artist?);
+          as _i6.Artist?);
 
   @override
-  _i6.Future<bool> syncCollection({
+  _i7.Future<bool> syncCollection({
     String? serverId,
     bool? forceRefresh = false,
   }) =>
@@ -921,19 +928,19 @@ class MockMusicLibraryViewModel extends _i1.Mock
               #serverId: serverId,
               #forceRefresh: forceRefresh,
             }),
-            returnValue: _i6.Future<bool>.value(false),
-            returnValueForMissingStub: _i6.Future<bool>.value(false),
+            returnValue: _i7.Future<bool>.value(false),
+            returnValueForMissingStub: _i7.Future<bool>.value(false),
           )
-          as _i6.Future<bool>);
+          as _i7.Future<bool>);
 
   @override
-  _i6.Future<void> searchMusic(String? query) =>
+  _i7.Future<void> searchMusic(String? query) =>
       (super.noSuchMethod(
             Invocation.method(#searchMusic, [query]),
-            returnValue: _i6.Future<void>.value(),
-            returnValueForMissingStub: _i6.Future<void>.value(),
+            returnValue: _i7.Future<void>.value(),
+            returnValueForMissingStub: _i7.Future<void>.value(),
           )
-          as _i6.Future<void>);
+          as _i7.Future<void>);
 
   @override
   void clearSearch() => super.noSuchMethod(
@@ -942,20 +949,20 @@ class MockMusicLibraryViewModel extends _i1.Mock
   );
 
   @override
-  _i6.Future<void> refreshSmartCollections() =>
+  _i7.Future<void> refreshSmartCollections() =>
       (super.noSuchMethod(
             Invocation.method(#refreshSmartCollections, []),
-            returnValue: _i6.Future<void>.value(),
-            returnValueForMissingStub: _i6.Future<void>.value(),
+            returnValue: _i7.Future<void>.value(),
+            returnValueForMissingStub: _i7.Future<void>.value(),
           )
-          as _i6.Future<void>);
+          as _i7.Future<void>);
 
   @override
-  _i6.Future<List<_i5.Track>> filterTracks({
+  _i7.Future<List<_i6.Track>> filterTracks({
     String? genre,
     int? year,
     String? serverId,
-    _i5.AudioQuality? minQuality,
+    _i6.AudioQuality? minQuality,
   }) =>
       (super.noSuchMethod(
             Invocation.method(#filterTracks, [], {
@@ -964,77 +971,107 @@ class MockMusicLibraryViewModel extends _i1.Mock
               #serverId: serverId,
               #minQuality: minQuality,
             }),
-            returnValue: _i6.Future<List<_i5.Track>>.value(<_i5.Track>[]),
-            returnValueForMissingStub: _i6.Future<List<_i5.Track>>.value(
-              <_i5.Track>[],
+            returnValue: _i7.Future<List<_i6.Track>>.value(<_i6.Track>[]),
+            returnValueForMissingStub: _i7.Future<List<_i6.Track>>.value(
+              <_i6.Track>[],
             ),
           )
-          as _i6.Future<List<_i5.Track>>);
+          as _i7.Future<List<_i6.Track>>);
 
   @override
-  _i6.Future<List<_i5.Track>> getAlbumTracks(String? albumId) =>
+  _i7.Future<_i4.Either<_i11.Failure, List<_i6.Track>>> getAlbumTracks(
+    String? albumId,
+  ) =>
       (super.noSuchMethod(
             Invocation.method(#getAlbumTracks, [albumId]),
-            returnValue: _i6.Future<List<_i5.Track>>.value(<_i5.Track>[]),
-            returnValueForMissingStub: _i6.Future<List<_i5.Track>>.value(
-              <_i5.Track>[],
-            ),
-          )
-          as _i6.Future<List<_i5.Track>>);
-
-  @override
-  _i6.Future<List<_i5.Album>> getArtistAlbums(String? artistId) =>
-      (super.noSuchMethod(
-            Invocation.method(#getArtistAlbums, [artistId]),
-            returnValue: _i6.Future<List<_i5.Album>>.value(<_i5.Album>[]),
-            returnValueForMissingStub: _i6.Future<List<_i5.Album>>.value(
-              <_i5.Album>[],
-            ),
-          )
-          as _i6.Future<List<_i5.Album>>);
-
-  @override
-  _i6.Future<List<_i5.Track>> getArtistTracks(String? artistId) =>
-      (super.noSuchMethod(
-            Invocation.method(#getArtistTracks, [artistId]),
-            returnValue: _i6.Future<List<_i5.Track>>.value(<_i5.Track>[]),
-            returnValueForMissingStub: _i6.Future<List<_i5.Track>>.value(
-              <_i5.Track>[],
-            ),
-          )
-          as _i6.Future<List<_i5.Track>>);
-
-  @override
-  _i6.Future<Map<String, List<_i5.Track>>> getDuplicateGroups() =>
-      (super.noSuchMethod(
-            Invocation.method(#getDuplicateGroups, []),
-            returnValue: _i6.Future<Map<String, List<_i5.Track>>>.value(
-              <String, List<_i5.Track>>{},
-            ),
+            returnValue:
+                _i7.Future<_i4.Either<_i11.Failure, List<_i6.Track>>>.value(
+                  _FakeEither_3<_i11.Failure, List<_i6.Track>>(
+                    this,
+                    Invocation.method(#getAlbumTracks, [albumId]),
+                  ),
+                ),
             returnValueForMissingStub:
-                _i6.Future<Map<String, List<_i5.Track>>>.value(
-                  <String, List<_i5.Track>>{},
+                _i7.Future<_i4.Either<_i11.Failure, List<_i6.Track>>>.value(
+                  _FakeEither_3<_i11.Failure, List<_i6.Track>>(
+                    this,
+                    Invocation.method(#getAlbumTracks, [albumId]),
+                  ),
                 ),
           )
-          as _i6.Future<Map<String, List<_i5.Track>>>);
+          as _i7.Future<_i4.Either<_i11.Failure, List<_i6.Track>>>);
 
   @override
-  _i6.Future<void> markAsDuplicates(List<String>? trackIds) =>
+  _i7.Future<_i4.Either<_i11.Failure, List<_i6.Album>>> getArtistAlbums(
+    String? artistId,
+  ) =>
+      (super.noSuchMethod(
+            Invocation.method(#getArtistAlbums, [artistId]),
+            returnValue:
+                _i7.Future<_i4.Either<_i11.Failure, List<_i6.Album>>>.value(
+                  _FakeEither_3<_i11.Failure, List<_i6.Album>>(
+                    this,
+                    Invocation.method(#getArtistAlbums, [artistId]),
+                  ),
+                ),
+            returnValueForMissingStub:
+                _i7.Future<_i4.Either<_i11.Failure, List<_i6.Album>>>.value(
+                  _FakeEither_3<_i11.Failure, List<_i6.Album>>(
+                    this,
+                    Invocation.method(#getArtistAlbums, [artistId]),
+                  ),
+                ),
+          )
+          as _i7.Future<_i4.Either<_i11.Failure, List<_i6.Album>>>);
+
+  @override
+  _i7.Future<List<_i6.Track>> getArtistTracks(String? artistId) =>
+      (super.noSuchMethod(
+            Invocation.method(#getArtistTracks, [artistId]),
+            returnValue: _i7.Future<List<_i6.Track>>.value(<_i6.Track>[]),
+            returnValueForMissingStub: _i7.Future<List<_i6.Track>>.value(
+              <_i6.Track>[],
+            ),
+          )
+          as _i7.Future<List<_i6.Track>>);
+
+  @override
+  _i7.Future<Map<String, List<_i6.Track>>> getDuplicateGroups() =>
+      (super.noSuchMethod(
+            Invocation.method(#getDuplicateGroups, []),
+            returnValue: _i7.Future<Map<String, List<_i6.Track>>>.value(
+              <String, List<_i6.Track>>{},
+            ),
+            returnValueForMissingStub:
+                _i7.Future<Map<String, List<_i6.Track>>>.value(
+                  <String, List<_i6.Track>>{},
+                ),
+          )
+          as _i7.Future<Map<String, List<_i6.Track>>>);
+
+  @override
+  _i7.Future<void> markAsDuplicates(List<String>? trackIds) =>
       (super.noSuchMethod(
             Invocation.method(#markAsDuplicates, [trackIds]),
-            returnValue: _i6.Future<void>.value(),
-            returnValueForMissingStub: _i6.Future<void>.value(),
+            returnValue: _i7.Future<void>.value(),
+            returnValueForMissingStub: _i7.Future<void>.value(),
           )
-          as _i6.Future<void>);
+          as _i7.Future<void>);
 
   @override
-  _i6.Future<void> markAsUnique(List<String>? trackIds) =>
+  _i7.Future<void> markAsUnique(List<String>? trackIds) =>
       (super.noSuchMethod(
             Invocation.method(#markAsUnique, [trackIds]),
-            returnValue: _i6.Future<void>.value(),
-            returnValueForMissingStub: _i6.Future<void>.value(),
+            returnValue: _i7.Future<void>.value(),
+            returnValueForMissingStub: _i7.Future<void>.value(),
           )
-          as _i6.Future<void>);
+          as _i7.Future<void>);
+
+  @override
+  void clearActionError() => super.noSuchMethod(
+    Invocation.method(#clearActionError, []),
+    returnValueForMissingStub: null,
+  );
 
   @override
   void clearError() => super.noSuchMethod(
@@ -1067,7 +1104,7 @@ class MockMusicLibraryViewModel extends _i1.Mock
   );
 
   @override
-  bool isAlbumStarred(_i5.Album? album) =>
+  bool isAlbumStarred(_i6.Album? album) =>
       (super.noSuchMethod(
             Invocation.method(#isAlbumStarred, [album]),
             returnValue: false,
@@ -1076,7 +1113,7 @@ class MockMusicLibraryViewModel extends _i1.Mock
           as bool);
 
   @override
-  bool isArtistStarred(_i5.Artist? artist) =>
+  bool isArtistStarred(_i6.Artist? artist) =>
       (super.noSuchMethod(
             Invocation.method(#isArtistStarred, [artist]),
             returnValue: false,
@@ -1085,7 +1122,7 @@ class MockMusicLibraryViewModel extends _i1.Mock
           as bool);
 
   @override
-  bool isTrackStarred(_i5.Track? track) =>
+  bool isTrackStarred(_i6.Track? track) =>
       (super.noSuchMethod(
             Invocation.method(#isTrackStarred, [track]),
             returnValue: false,
@@ -1094,31 +1131,31 @@ class MockMusicLibraryViewModel extends _i1.Mock
           as bool);
 
   @override
-  _i6.Future<void> starAlbum(_i5.Album? album) =>
+  _i7.Future<void> starAlbum(_i6.Album? album) =>
       (super.noSuchMethod(
             Invocation.method(#starAlbum, [album]),
-            returnValue: _i6.Future<void>.value(),
-            returnValueForMissingStub: _i6.Future<void>.value(),
+            returnValue: _i7.Future<void>.value(),
+            returnValueForMissingStub: _i7.Future<void>.value(),
           )
-          as _i6.Future<void>);
+          as _i7.Future<void>);
 
   @override
-  _i6.Future<void> unstarAlbum(_i5.Album? album) =>
+  _i7.Future<void> unstarAlbum(_i6.Album? album) =>
       (super.noSuchMethod(
             Invocation.method(#unstarAlbum, [album]),
-            returnValue: _i6.Future<void>.value(),
-            returnValueForMissingStub: _i6.Future<void>.value(),
+            returnValue: _i7.Future<void>.value(),
+            returnValueForMissingStub: _i7.Future<void>.value(),
           )
-          as _i6.Future<void>);
+          as _i7.Future<void>);
 
   @override
-  _i6.Future<void> debugClearAndResync() =>
+  _i7.Future<void> debugClearAndResync() =>
       (super.noSuchMethod(
             Invocation.method(#debugClearAndResync, []),
-            returnValue: _i6.Future<void>.value(),
-            returnValueForMissingStub: _i6.Future<void>.value(),
+            returnValue: _i7.Future<void>.value(),
+            returnValueForMissingStub: _i7.Future<void>.value(),
           )
-          as _i6.Future<void>);
+          as _i7.Future<void>);
 
   @override
   void dispose() => super.noSuchMethod(
@@ -1127,13 +1164,13 @@ class MockMusicLibraryViewModel extends _i1.Mock
   );
 
   @override
-  void addListener(_i7.VoidCallback? listener) => super.noSuchMethod(
+  void addListener(_i8.VoidCallback? listener) => super.noSuchMethod(
     Invocation.method(#addListener, [listener]),
     returnValueForMissingStub: null,
   );
 
   @override
-  void removeListener(_i7.VoidCallback? listener) => super.noSuchMethod(
+  void removeListener(_i8.VoidCallback? listener) => super.noSuchMethod(
     Invocation.method(#removeListener, [listener]),
     returnValueForMissingStub: null,
   );

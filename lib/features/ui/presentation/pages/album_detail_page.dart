@@ -75,8 +75,10 @@ class _AlbumDetailPageState extends State<AlbumDetailPage>
     for (final variant in _albumVariants) {
       if (_variantTracksCache.containsKey(variant.id)) continue;
       try {
-        final tracks = await musicRepository.getAlbumTracks(variant.id);
+        final result = await musicRepository.getAlbumTracks(variant.id);
+        final tracks = result.valueOrNull;
         if (!mounted) return;
+        if (tracks == null) continue;
         setState(() {
           _variantTracksCache[variant.id] = tracks;
           _rebuildSourceNotes();
@@ -100,17 +102,29 @@ class _AlbumDetailPageState extends State<AlbumDetailPage>
 
       // Use proper getAlbumTracks method which queries by albumId
       // and fetches from server if not found locally
-      final albumTracks = await musicRepository.getAlbumTracks(requestedId);
+      final result = await musicRepository.getAlbumTracks(requestedId);
       // The user may have left while the server was answering — or picked
       // another source, whose tracks the slower, now unselected, response
       // must not replace.
       if (!mounted || requestedId != _album.id) return;
 
       setState(() {
-        _tracks = albumTracks;
         _isLoading = false;
-        _variantTracksCache[_album.id] = albumTracks;
-        _rebuildSourceNotes();
+        result.fold(
+          (failure) {
+            // Not the tracks of the source selected before this one.
+            _tracks = const [];
+            _errorMessage = describeFailure(
+              failure,
+              action: "load this album's tracks",
+            );
+          },
+          (albumTracks) {
+            _tracks = albumTracks;
+            _variantTracksCache[_album.id] = albumTracks;
+            _rebuildSourceNotes();
+          },
+        );
       });
     } catch (e) {
       AppLog.error('Loading tracks for $requestedId failed: $e');

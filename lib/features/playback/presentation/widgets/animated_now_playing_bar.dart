@@ -14,6 +14,7 @@ import '../../../../core/utils/animation_utils.dart';
 import '../../../../core/utils/haptics.dart';
 import '../../../../core/utils/formatters.dart';
 import '../../../ui/presentation/widgets/cover_art.dart';
+import '../../../ui/presentation/widgets/media_actions.dart';
 import '../../../ui/presentation/widgets/now_playing_equalizer.dart';
 import 'remote_playback_bar.dart';
 import 'transport_controls.dart';
@@ -384,7 +385,7 @@ class _AnimatedNowPlayingBarState extends State<AnimatedNowPlayingBar>
                                       ? null
                                       : () {
                                           Haptics.success();
-                                          vm.toggleFavorite(live);
+                                          toggleTrackFavorite(context, live);
                                         },
                                   label: isStarred
                                       ? 'Remove from favorites'
@@ -835,7 +836,7 @@ class _AnimatedNowPlayingBarState extends State<AnimatedNowPlayingBar>
                   ? OmnisonicBrand.of(context).heat
                   : scheme.onSurfaceVariant,
               track != null && !vm.isFavoritePending(track.id)
-                  ? () => vm.toggleFavorite(track)
+                  ? () => toggleTrackFavorite(context, track)
                   : null,
               label: isStarred ? 'Remove from favorites' : 'Add to favorites',
               toggled: isStarred,

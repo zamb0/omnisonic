@@ -94,7 +94,7 @@ Future<void> showTrackActions(
         playback.isFavorite(track)
             ? OmnisonicIcons.favorite
             : OmnisonicIcons.favoriteOutline,
-        (_) => playback.toggleFavorite(track),
+        (context) => toggleTrackFavorite(context, track),
       ),
       MediaAction(
         switch (playback.ratingOf(track)) {
@@ -147,6 +147,15 @@ Future<void> showTrackActions(
       ),
     ],
   );
+}
+
+/// Adds [track] to the favorites or takes it out, and updates the library's
+/// list of them. Failures reach the user through the app-wide error listener.
+Future<void> toggleTrackFavorite(BuildContext context, Track track) async {
+  final playback = context.read<PlaybackViewModel>();
+  final library = context.read<MusicLibraryViewModel>();
+  await playback.toggleFavorite(track);
+  library.trackStarChanged(track, starred: playback.isFavorite(track));
 }
 
 /// The actions available on an album card or header.

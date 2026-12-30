@@ -131,6 +131,46 @@ void main() {
     expect(find.textContaining('zambo · pusi'), findsWidgets);
   });
 
+  testWidgets('discs are not compared with each other', (tester) async {
+    // #139: track 1 of both discs passed for two copies of one track.
+    List<Track> discs(String server, String albumId, AudioQuality quality) => [
+      for (final disc in [1, 2])
+        testTrack(
+          id: '${server}_d$disc',
+          serverId: server,
+          albumId: albumId,
+          discNumber: disc,
+          quality: disc == 2 ? quality : AudioQuality.high,
+          // Only disc 2 really differs between the servers.
+          duration: Duration(
+            minutes: disc * 3,
+            seconds: disc == 2 && server == 'pusi' ? 30 : 0,
+          ),
+        ),
+    ];
+    final library = _AlbumTracksLibrary([
+      ...discs('zambo', album.id, AudioQuality.high),
+      ...discs('pusi', copy.id, AudioQuality.lossless),
+    ])..emitCollection(albums: [album, copy]);
+    final models = TestViewModels(library: library);
+    models.servers.emitServers([
+      testServer(id: 'zambo', name: 'zambo'),
+      testServer(id: 'pusi', name: 'pusi'),
+    ]);
+    await pumpPage(
+      tester,
+      AlbumDetailPage(album: album),
+      size: wide,
+      viewModels: models,
+      settle: false,
+    );
+    await tester.pump(const Duration(milliseconds: 500));
+
+    expect(find.textContaining('differs in length'), findsOneWidget);
+    expect(find.textContaining('Disc 2, track 1 differs'), findsOneWidget);
+    expect(find.text('Lossless available on pusi'), findsOneWidget);
+  });
+
   testWidgets('the FORMAT column fits "FLAC · Lossless"', (tester) async {
     await pumpAlbum(tester);
     final paragraph = tester.renderObject<RenderParagraph>(

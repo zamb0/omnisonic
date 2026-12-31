@@ -77,6 +77,31 @@ class MusicLibraryViewModel extends ChangeNotifier {
   UnifiedCollection? get collection => _collection;
   List<Track> get tracks => _collection?.tracks ?? [];
 
+  /// [tracks] with one copy of those that several servers have.
+  List<Track> get uniqueTracks => _unique.tracks;
+
+  // Read on every notification (the sidebar's counts), so worked out once
+  // per collection.
+  UnifiedCollection? _uniqueSource;
+  ({List<Track> tracks, int albumCount}) _uniqueCache = (
+    tracks: const [],
+    albumCount: 0,
+  );
+
+  ({List<Track> tracks, int albumCount}) get _unique {
+    final collection = _collection;
+    if (!identical(collection, _uniqueSource)) {
+      _uniqueSource = collection;
+      _uniqueCache = (
+        tracks: _withoutCopies(collection?.tracks ?? const []),
+        albumCount: dedupeAlbumsByServer(
+          collection?.albums ?? const [],
+        ).albums.length,
+      );
+    }
+    return _uniqueCache;
+  }
+
   /// Fetches collection stream observable
   List<Album> get albums {
     if (_albumsCache != null) return _albumsCache!;
@@ -158,9 +183,12 @@ class MusicLibraryViewModel extends ChangeNotifier {
   String get searchQuery => _searchQuery;
   bool get hasCollection => _collection != null && _collection!.isNotEmpty;
   bool get isEmpty => _collection?.isEmpty ?? true;
-  int get trackCount => _collection?.uniqueTrackCount ?? 0;
-  int get albumCount => _collection?.albumCount ?? 0;
-  int get artistCount => _collection?.artistCount ?? 0;
+
+  // What the user has, not how many copies the servers hold: the same
+  // totals as the Library page.
+  int get trackCount => uniqueTracks.length;
+  int get albumCount => _unique.albumCount;
+  int get artistCount => artists.length;
   int get duplicateGroupCount => _collection?.duplicateGroupCount ?? 0;
   DateTime? get lastUpdated => _collection?.lastUpdated;
 

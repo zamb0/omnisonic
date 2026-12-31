@@ -136,6 +136,8 @@ class FakeMusicLibraryViewModel extends ChangeNotifier
   @override
   List<Track> get tracks => _collection?.tracks ?? const [];
   @override
+  List<Track> get uniqueTracks => tracks;
+  @override
   List<Album> get albums => _collection?.albums ?? const [];
   @override
   List<Artist> get artists => _collection?.artists ?? const [];

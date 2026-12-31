@@ -557,6 +557,13 @@ class _AlbumDetailPageState extends State<AlbumDetailPage>
     );
   }
 
+  /// Where [track] sits on the album, the same on every copy of it. The track
+  /// number alone repeats on each disc. Null when the server gave no number.
+  static (int, int)? _slotOf(Track track) {
+    final number = track.trackNumber;
+    return number == null ? null : (track.discNumber ?? 1, number);
+  }
+
   /// Flags tracks whose duration disagrees by more than 2s across sources —
   /// a real signal that two servers likely have different rips/edits of the
   /// same track, derived from the same [_variantTracksCache] used for the
@@ -564,25 +571,36 @@ class _AlbumDetailPageState extends State<AlbumDetailPage>
   List<String> _conflictCallouts() {
     if (_variantTracksCache.length < 2) return const [];
 
-    final byTrackNumber = <int, List<Track>>{};
+    final bySlot = <(int, int), List<Track>>{};
     for (final tracks in _variantTracksCache.values) {
       for (final track in tracks) {
-        final number = track.trackNumber;
-        if (number == null) continue;
-        byTrackNumber.putIfAbsent(number, () => []).add(track);
+        final slot = _slotOf(track);
+        if (slot != null) bySlot.putIfAbsent(slot, () => []).add(track);
       }
     }
 
     final callouts = <String>[];
-    final sortedNumbers = byTrackNumber.keys.toList()..sort();
-    for (final number in sortedNumbers) {
-      final durations = byTrackNumber[number]!
-          .map((t) => t.duration.inSeconds)
-          .toList();
+    final sortedSlots = bySlot.keys.toList()
+      ..sort(
+        (a, b) => a.$1 != b.$1 ? a.$1.compareTo(b.$1) : a.$2.compareTo(b.$2),
+      );
+    final multiDisc = sortedSlots.any((slot) => slot.$1 > 1);
+    for (final slot in sortedSlots) {
+      final copies = bySlot[slot]!;
+      // One copy per server, or there is nothing to compare: a server that
+      // does not tag discs has two tracks in the same place.
+      final servers = {for (final track in copies) track.serverId};
+      if (servers.length < 2 || servers.length != copies.length) continue;
+
+      final durations = copies.map((t) => t.duration.inSeconds).toList();
       final minSeconds = durations.reduce((a, b) => a < b ? a : b);
       final maxSeconds = durations.reduce((a, b) => a > b ? a : b);
       if (maxSeconds - minSeconds > 2) {
-        callouts.add('Track $number differs in length between servers');
+        final (disc, number) = slot;
+        callouts.add(
+          '${multiDisc ? 'Disc $disc, track' : 'Track'} $number differs in '
+          'length between servers',
+        );
       }
     }
     return callouts;
@@ -856,9 +874,6 @@ class _AlbumDetailPageState extends State<AlbumDetailPage>
     return best;
   }
 
-  /// One-line comparison note for [track] against the same track number on
-  /// other sources of this album, or null when there's nothing noteworthy
-  /// (single source, still loading, or this copy is already the best one).
   /// Recomputes [_sourceNotes] for every track currently on screen.
   void _rebuildSourceNotes() {
     final notes = <String, String>{};
@@ -880,11 +895,12 @@ class _AlbumDetailPageState extends State<AlbumDetailPage>
   }
 
   List<String> _sourcesFor(Track track) {
-    if (track.trackNumber == null) return [track.serverId];
+    final slot = _slotOf(track);
+    if (slot == null) return [track.serverId];
     final serverIds = <String>{track.serverId};
     for (final tracks in _variantTracksCache.values) {
       for (final other in tracks) {
-        if (other.trackNumber == track.trackNumber) {
+        if (_slotOf(other) == slot) {
           serverIds.add(other.serverId);
         }
       }
@@ -892,16 +908,20 @@ class _AlbumDetailPageState extends State<AlbumDetailPage>
     return serverIds.toList();
   }
 
+  /// One-line comparison note for [track] against the same track on other
+  /// sources of this album, or null when there's nothing noteworthy (single
+  /// source, still loading, or this copy is already the best one).
   String? _sourceNoteFor(Track track, Map<String, String> serverNames) {
-    if (_albumVariants.length <= 1 || track.trackNumber == null) return null;
+    final slot = _slotOf(track);
+    if (_albumVariants.length <= 1 || slot == null) return null;
 
     final matches = <Track>[];
     for (final tracks in _variantTracksCache.values) {
-      matches.addAll(tracks.where((t) => t.trackNumber == track.trackNumber));
+      matches.addAll(tracks.where((t) => _slotOf(t) == slot));
     }
     if (matches.length <= 1) {
-      // Every variant's tracks are in yet and none of them have this track
-      // number besides the copy we're looking at.
+      // Every variant's tracks are in and none of them have this track
+      // besides the copy we're looking at.
       if (_variantTracksCache.length < _albumVariants.length) return null;
       return 'Only on ${serverNames[track.serverId] ?? track.serverId}';
     }

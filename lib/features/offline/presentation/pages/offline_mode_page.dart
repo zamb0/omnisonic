@@ -74,7 +74,7 @@ class _OfflineModePageState extends State<OfflineModePage>
                   IconButton(
                     icon: const Icon(OmnisonicIcons.analytics),
                     tooltip: 'Storage details',
-                    onPressed: () => _showStatsDialog(context, viewModel),
+                    onPressed: () => _showStorageDetails(viewModel),
                   ),
                 ],
               );
@@ -95,12 +95,16 @@ class _OfflineModePageState extends State<OfflineModePage>
       ),
       body: Consumer<OfflineModeViewModel>(
         builder: (context, viewModel, child) {
-          if (viewModel.isLoading) {
+          // Only a first load or its failure takes the page: with downloads
+          // on screen, removing one kept throwing the list and its scroll
+          // position away.
+          final hasContent = viewModel.hasOfflineContent;
+          if (viewModel.isLoading && !hasContent) {
             return const LoadingStateView(kind: SkeletonKind.list);
           }
 
           final error = viewModel.errorMessage;
-          if (error != null) {
+          if (error != null && !hasContent) {
             return ErrorStateView(
               message: error,
               onRetry: viewModel.refreshOfflineCollection,
@@ -115,6 +119,23 @@ class _OfflineModePageState extends State<OfflineModePage>
                 child: Column(
                   children: [
                     const OfflineModeBanner(),
+                    if (error != null)
+                      Padding(
+                        padding: EdgeInsets.fromLTRB(
+                          PageGutter.of(context),
+                          OmnisonicSpacing.md,
+                          PageGutter.of(context),
+                          0,
+                        ),
+                        child: InlineBanner(
+                          kind: BannerKind.warning,
+                          message: error,
+                          action: TextButton(
+                            onPressed: viewModel.refreshOfflineCollection,
+                            child: const Text('Try again'),
+                          ),
+                        ),
+                      ),
                     if (viewModel.hasOfflineContent) ...[
                       _buildStatsSummary(context, viewModel),
                       if (viewModel.cacheStats != null)
@@ -502,61 +523,34 @@ class _OfflineModePageState extends State<OfflineModePage>
     );
   }
 
-  void _showStatsDialog(BuildContext context, OfflineModeViewModel viewModel) {
-    showDialog(
-      context: context,
-      builder: (context) => AlertDialog(
-        title: const Text('Offline Statistics'),
-        content: FutureBuilder<Map<String, dynamic>?>(
-          future: viewModel.getOfflineStats(),
-          builder: (context, snapshot) {
-            if (snapshot.connectionState == ConnectionState.waiting) {
-              return const SizedBox(
-                height: 100,
-                child: Center(child: CircularProgressIndicator()),
-              );
-            }
+  Future<void> _showStorageDetails(OfflineModeViewModel viewModel) async {
+    final stats = await viewModel.getOfflineStats();
+    if (!mounted) return;
+    if (stats == null) {
+      showFeedback(
+        context,
+        "Couldn't load the storage details",
+        kind: FeedbackKind.error,
+      );
+      return;
+    }
 
-            if (snapshot.hasError || snapshot.data == null) {
-              return const Text('Failed to load statistics');
-            }
-
-            final stats = snapshot.data!;
-            final cacheStats = stats['cacheStats'] as Map<String, dynamic>;
-            final collectionStats =
-                stats['collectionStats'] as Map<String, dynamic>;
-
-            return Column(
-              mainAxisSize: MainAxisSize.min,
-              crossAxisAlignment: CrossAxisAlignment.start,
-              children: [
-                Text('Cache Size: ${cacheStats['formattedTotalSize']}'),
-                Text('Available: ${cacheStats['formattedAvailableSpace']}'),
-                Text('Files: ${cacheStats['fileCount']}'),
-                Text(
-                  'Usage: ${cacheStats['usagePercentage'].toStringAsFixed(1)}%',
-                ),
-                const SizedBox(height: OmnisonicSpacing.md),
-                Text(
-                  'Tracks: ${collectionStats['cachedTracks']}/${collectionStats['totalTracks']}',
-                ),
-                Text(
-                  'Albums: ${collectionStats['cachedAlbums']}/${collectionStats['totalAlbums']}',
-                ),
-                Text(
-                  'Artists: ${collectionStats['cachedArtists']}/${collectionStats['totalArtists']}',
-                ),
-              ],
-            );
-          },
-        ),
-        actions: [
-          TextButton(
-            onPressed: () => Navigator.of(context).pop(),
-            child: const Text('Close'),
-          ),
-        ],
-      ),
+    final cache = stats['cacheStats'] as Map<String, dynamic>;
+    final collection = stats['collectionStats'] as Map<String, dynamic>;
+    String ofTotal(String type) =>
+        '${collection['cached$type']} of ${collection['total$type']}';
+    await showDetailsDialog(
+      context,
+      title: 'Storage details',
+      rows: [
+        ('Used', '${cache['formattedTotalSize']}'),
+        ('Available', '${cache['formattedAvailableSpace']}'),
+        ('Usage', '${(cache['usagePercentage'] as num).toStringAsFixed(1)}%'),
+        ('Files', '${cache['fileCount']}'),
+        ('Tracks', ofTotal('Tracks')),
+        ('Albums', ofTotal('Albums')),
+        ('Artists', ofTotal('Artists')),
+      ],
     );
   }
 }

@@ -668,6 +668,18 @@ class MusicLibraryViewModel extends ChangeNotifier {
     return _starredTracks.any((t) => t.id == track.id);
   }
 
+  /// Keeps [starredTracks] in step with a favorite the player has just
+  /// changed on the server, without another round-trip to every server.
+  void trackStarChanged(Track track, {required bool starred}) {
+    if (starred == isTrackStarred(track)) return;
+    _starredTracks = [
+      if (starred) track.copyWith(isStarred: true),
+      for (final other in _starredTracks)
+        if (other.id != track.id) other,
+    ];
+    notifyListeners();
+  }
+
   /// Stars an album (adds to favorites)
   Future<void> starAlbum(Album album) async {
     try {

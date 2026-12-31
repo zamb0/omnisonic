@@ -403,7 +403,7 @@ class _FullScreenPlayerState extends State<FullScreenPlayer> with ArtTintMixin {
                       onPressed:
                           track != null &&
                               !viewModel.isFavoritePending(track.id)
-                          ? () => viewModel.toggleFavorite(track)
+                          ? () => toggleTrackFavorite(context, track)
                           : null,
                       icon: Icon(
                         isStarred

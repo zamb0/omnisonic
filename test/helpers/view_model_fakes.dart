@@ -227,6 +227,15 @@ class FakeMusicLibraryViewModel extends ChangeNotifier
       _starredTracks.any((t) => t.id == track.id);
 
   @override
+  void trackStarChanged(Track track, {required bool starred}) {
+    _starredTracks = [
+      if (starred) track,
+      ..._starredTracks.where((t) => t.id != track.id),
+    ];
+    notifyListeners();
+  }
+
+  @override
   Future<void> starAlbum(Album album) async {
     _starredAlbums = [..._starredAlbums, album];
     notifyListeners();
@@ -422,7 +431,10 @@ class FakePlaybackViewModel extends ChangeNotifier
       emitState(_state.copyWith(volume: volume));
 
   @override
-  Future<void> toggleFavorite(Track track) async {}
+  Future<void> toggleFavorite(Track track) async =>
+      _favorites[track.id] = !isFavorite(track);
+
+  final _favorites = <String, bool>{};
 
   @override
   bool isFavoritePending(String trackId) => false;
@@ -509,7 +521,7 @@ class FakePlaybackViewModel extends ChangeNotifier
   int ratingOf(Track track) => track.rating;
 
   @override
-  bool isFavorite(Track track) => track.isStarred;
+  bool isFavorite(Track track) => _favorites[track.id] ?? track.isStarred;
 
   @override
   Future<void> setRating(Track track, int rating) async {

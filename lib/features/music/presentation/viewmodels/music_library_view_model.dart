@@ -56,6 +56,7 @@ class MusicLibraryViewModel extends ChangeNotifier {
   bool _isLoading = false;
   bool _isSyncing = false;
   String? _errorMessage;
+  String? _actionError;
   String _searchQuery = '';
 
   // `albums`/`filteredAlbums` are consumed from a Consumer2 build method and
@@ -147,7 +148,13 @@ class MusicLibraryViewModel extends ChangeNotifier {
   SearchResults? get searchResults => _searchResults;
   bool get isLoading => _isLoading;
   bool get isSyncing => _isSyncing;
+
+  /// Why the library itself could not be loaded or synced.
   String? get errorMessage => _errorMessage;
+
+  /// Why the last action on it (a star, say) failed. Shown as a snackbar:
+  /// the library on screen is still good.
+  String? get actionError => _actionError;
   String get searchQuery => _searchQuery;
   bool get hasCollection => _collection != null && _collection!.isNotEmpty;
   bool get isEmpty => _collection?.isEmpty ?? true;
@@ -387,35 +394,31 @@ class MusicLibraryViewModel extends ChangeNotifier {
     );
 
     return result.fold((failure) {
-      _setError(describeFailure(failure, action: 'filter your library'));
+      _setActionError(describeFailure(failure, action: 'filter your library'));
       return <Track>[];
     }, (tracks) => tracks);
   }
 
-  /// Gets tracks for a specific album
-  Future<List<Track>> getAlbumTracks(String albumId) async {
-    final result = await _musicRepository.getAlbumTracks(albumId);
-    return result.fold((failure) {
-      _setError(describeFailure(failure, action: 'load album tracks'));
-      return <Track>[];
-    }, (tracks) => tracks);
-  }
+  /// Gets tracks for a specific album. The failure goes to the caller: the
+  /// album page has its own error view.
+  Future<Result<List<Track>>> getAlbumTracks(String albumId) =>
+      _musicRepository.getAlbumTracks(albumId);
 
   /// Gets albums for a specific artist
   ///
   /// Across every server's copy of the artist, with an album shared by two
-  /// servers listed once.
-  Future<List<Album>> getArtistAlbums(String artistId) async {
+  /// servers listed once. Fails only when no copy gave any album.
+  Future<Result<List<Album>>> getArtistAlbums(String artistId) async {
     final albums = <Album>[];
+    Failure? failure;
     for (final id in artistMemberIds(artistId)) {
       final result = await _musicRepository.getArtistAlbums(id);
-      result.fold(
-        (failure) =>
-            _setError(describeFailure(failure, action: 'load artist albums')),
-        albums.addAll,
-      );
+      result.fold((f) => failure = f, albums.addAll);
     }
-    return dedupeAlbumsByServer(albums).albums;
+    if (albums.isEmpty && failure != null) {
+      return ResultHelper.failure(failure!);
+    }
+    return ResultHelper.success(dedupeAlbumsByServer(albums).albums);
   }
 
   /// Gets tracks for a specific artist.
@@ -427,18 +430,20 @@ class MusicLibraryViewModel extends ChangeNotifier {
     for (final id in artistMemberIds(artistId)) {
       final result = await _musicRepository.getArtistTracks(id);
       result.fold(
-        (failure) =>
-            _setError(describeFailure(failure, action: 'load artist tracks')),
+        (failure) => _setActionError(
+          describeFailure(failure, action: 'load artist tracks'),
+        ),
         tracks.addAll,
       );
     }
 
     if (tracks.isNotEmpty) return _withoutCopies(tracks);
 
-    final albums = await getArtistAlbums(artistId);
+    final albums = (await getArtistAlbums(artistId)).valueOrNull ?? const [];
     final fromAlbums = <Track>[];
     for (final album in albums) {
-      fromAlbums.addAll(await getAlbumTracks(album.id));
+      final result = await getAlbumTracks(album.id);
+      fromAlbums.addAll(result.valueOrNull ?? const []);
     }
     return fromAlbums;
   }
@@ -461,7 +466,9 @@ class MusicLibraryViewModel extends ChangeNotifier {
   Future<Map<String, List<Track>>> getDuplicateGroups() async {
     final result = await _musicRepository.getDuplicateGroups();
     return result.fold((failure) {
-      _setError(describeFailure(failure, action: 'load duplicate groups'));
+      _setActionError(
+        describeFailure(failure, action: 'load duplicate groups'),
+      );
       return <String, List<Track>>{};
     }, (groups) => groups);
   }
@@ -470,8 +477,9 @@ class MusicLibraryViewModel extends ChangeNotifier {
   Future<void> markAsDuplicates(List<String> trackIds) async {
     final result = await _musicRepository.markAsDuplicates(trackIds);
     result.fold(
-      (failure) =>
-          _setError(describeFailure(failure, action: 'mark as duplicates')),
+      (failure) => _setActionError(
+        describeFailure(failure, action: 'mark as duplicates'),
+      ),
       (_) => AppLog.info('Tracks marked as duplicates successfully'),
     );
   }
@@ -481,7 +489,7 @@ class MusicLibraryViewModel extends ChangeNotifier {
     final result = await _musicRepository.markAsUnique(trackIds);
     result.fold(
       (failure) =>
-          _setError(describeFailure(failure, action: 'mark as unique')),
+          _setActionError(describeFailure(failure, action: 'mark as unique')),
       (_) => AppLog.info('Tracks marked as unique successfully'),
     );
   }
@@ -493,6 +501,18 @@ class MusicLibraryViewModel extends ChangeNotifier {
 
   void _clearError() {
     _errorMessage = null;
+  }
+
+  void _setActionError(String message) {
+    _actionError = message;
+    notifyListeners();
+  }
+
+  /// Clears [actionError] once it has been shown.
+  void clearActionError() {
+    if (_actionError == null) return;
+    _actionError = null;
+    notifyListeners();
   }
 
   /// Clears the current error message
@@ -641,7 +661,7 @@ class MusicLibraryViewModel extends ChangeNotifier {
         _starredAlbumIds.remove(album.id);
         _invalidateAlbumsCache();
         final failure = result.fold((f) => f, (v) => null);
-        _setError(
+        _setActionError(
           failure != null
               ? describeFailure(failure, action: 'star the album')
               : describeUnexpected(action: 'star the album'),
@@ -654,7 +674,7 @@ class MusicLibraryViewModel extends ChangeNotifier {
       _starredAlbumIds.remove(album.id);
       _invalidateAlbumsCache();
       AppLog.error('Starring an album failed: $e');
-      _setError(describeUnexpected(action: 'star the album'));
+      _setActionError(describeUnexpected(action: 'star the album'));
       AppLog.error('Error starring album: $e');
       notifyListeners();
     }
@@ -679,7 +699,7 @@ class MusicLibraryViewModel extends ChangeNotifier {
         _unstarredAlbumIds.remove(album.id);
         _invalidateAlbumsCache();
         final failure = result.fold((f) => f, (v) => null);
-        _setError(
+        _setActionError(
           failure != null
               ? describeFailure(failure, action: 'unstar the album')
               : describeUnexpected(action: 'unstar the album'),
@@ -692,7 +712,7 @@ class MusicLibraryViewModel extends ChangeNotifier {
       _unstarredAlbumIds.remove(album.id);
       _invalidateAlbumsCache();
       AppLog.error('Unstarring an album failed: $e');
-      _setError(describeUnexpected(action: 'unstar the album'));
+      _setActionError(describeUnexpected(action: 'unstar the album'));
       AppLog.error('Error unstarring album: $e');
       notifyListeners();
     }

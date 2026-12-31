@@ -185,7 +185,13 @@ class _OmnisonicAppState extends State<OmnisonicApp>
                         getIt<ServerManagementViewModel>().actionError,
                     clear: () =>
                         getIt<ServerManagementViewModel>().clearActionError(),
-                    child: child ?? const SizedBox.shrink(),
+                    child: ActionErrorListener(
+                      source: () => getIt<MusicLibraryViewModel>(),
+                      message: () => getIt<MusicLibraryViewModel>().actionError,
+                      clear: () =>
+                          getIt<MusicLibraryViewModel>().clearActionError(),
+                      child: child ?? const SizedBox.shrink(),
+                    ),
                   ),
                 ),
               ),

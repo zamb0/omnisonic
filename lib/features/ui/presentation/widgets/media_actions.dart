@@ -4,6 +4,7 @@ import 'package:provider/provider.dart';
 
 import '../../../../core/design_system/design_system.dart';
 import '../../../../core/entities/entities.dart';
+import '../../../../core/errors/errors.dart';
 import '../../../../core/routing/app_router.dart';
 import '../../../../core/utils/formatters.dart';
 import '../../../../core/utils/haptics.dart';
@@ -186,7 +187,12 @@ Future<void> showAlbumActions(
         MediaAction('Download', OmnisonicIcons.downloadOutline, (
           context,
         ) async {
-          final tracks = await library.getAlbumTracks(album.id);
+          final result = await library.getAlbumTracks(album.id);
+          final tracks = result.valueOrNull ?? const <Track>[];
+          if (tracks.isEmpty) {
+            if (context.mounted) _showAlbumLoadError(context, album);
+            return;
+          }
           final failures = await offline.downloadTracks(tracks);
           if (!context.mounted) return;
           showFeedback(
@@ -217,6 +223,12 @@ Future<void> showAlbumActions(
   );
 }
 
+void _showAlbumLoadError(BuildContext context, Album album) => showFeedback(
+  context,
+  "Couldn't load ${album.title}",
+  kind: FeedbackKind.error,
+);
+
 /// Loads [album]'s tracks and plays them, optionally shuffled.
 Future<void> playAlbum(
   BuildContext context,
@@ -225,15 +237,10 @@ Future<void> playAlbum(
 }) async {
   final library = context.read<MusicLibraryViewModel>();
   final playback = context.read<PlaybackViewModel>();
-  final tracks = await library.getAlbumTracks(album.id);
+  final result = await library.getAlbumTracks(album.id);
+  final tracks = result.valueOrNull ?? const <Track>[];
   if (tracks.isEmpty) {
-    if (context.mounted) {
-      showFeedback(
-        context,
-        "Couldn't load ${album.title}",
-        kind: FeedbackKind.error,
-      );
-    }
+    if (context.mounted) _showAlbumLoadError(context, album);
     return;
   }
   final queue = shuffle ? (List<Track>.of(tracks)..shuffle()) : tracks;

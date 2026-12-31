@@ -1,6 +1,7 @@
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:omnisonic/core/entities/entities.dart';
+import 'package:omnisonic/core/errors/errors.dart';
 import 'package:omnisonic/features/ui/presentation/pages/album_detail_page.dart';
 import 'package:omnisonic/features/ui/presentation/widgets/widgets.dart';
 
@@ -93,5 +94,6 @@ class _TrackServingLibrary extends FakeMusicLibraryViewModel {
   final List<Track> _tracks;
 
   @override
-  Future<List<Track>> getAlbumTracks(String albumId) async => _tracks;
+  Future<Result<List<Track>>> getAlbumTracks(String albumId) async =>
+      ResultHelper.success(_tracks);
 }

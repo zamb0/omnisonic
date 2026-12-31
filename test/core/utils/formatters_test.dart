@@ -32,7 +32,7 @@ void main() {
 
   test('formatRelativeTime', () {
     final now = DateTime(2026, 5, 20, 12);
-    expect(formatRelativeTime(now, now: now), 'Just now');
+    expect(formatRelativeTime(now, now: now), 'just now');
     expect(
       formatRelativeTime(now.subtract(const Duration(minutes: 5)), now: now),
       '5m ago',

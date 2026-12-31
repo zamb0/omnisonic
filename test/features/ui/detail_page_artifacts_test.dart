@@ -180,6 +180,23 @@ void main() {
     expect(paragraph.didExceedMaxLines, isFalse);
   });
 
+  testWidgets('the track table marks the playing track', (tester) async {
+    // #145: only the phone's rows did.
+    final models = await pumpAlbum(tester);
+    final rows = find.descendant(
+      of: find.byType(AlbumDetailPage),
+      matching: find.byType(NowPlayingEqualizer),
+    );
+    expect(rows, findsNothing);
+
+    models.playback.emitPlaying(
+      tracksOn('zambo', album.id, AudioQuality.lossless)[1],
+      isPlaying: false,
+    );
+    await tester.pump();
+    expect(rows, findsOneWidget);
+  });
+
   testWidgets('sidebar servers show status, not an ID fragment', (
     tester,
   ) async {

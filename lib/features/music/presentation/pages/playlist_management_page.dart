@@ -144,7 +144,21 @@ class _PlaylistManagementPageState extends State<PlaylistManagementPage> {
     final playlists = _getFilteredPlaylists(viewModel);
 
     if (playlists.isEmpty) {
-      final searching = _searchQuery.isNotEmpty;
+      final query = _searchQuery.trim();
+      final searching = query.isNotEmpty;
+      // Hidden by a chip, not missing: "No playlists yet" was untrue.
+      final filtering = _showPublicOnly || _showPrivateOnly;
+      final (title, subtitle) = searching
+          ? ('No playlists match "$query"', 'Try a different search.')
+          : filtering
+          ? (
+              'No ${_showPublicOnly ? 'public' : 'private'} playlists',
+              'Turn the filter off to see the others.',
+            )
+          : (
+              'No playlists yet',
+              'Make one, then add tracks from any album or search.',
+            );
       return RefreshIndicator(
         onRefresh: viewModel.refreshPlaylists,
         child: LayoutBuilder(
@@ -154,13 +168,9 @@ class _PlaylistManagementPageState extends State<PlaylistManagementPage> {
               constraints: BoxConstraints(minHeight: constraints.maxHeight),
               child: EmptyState(
                 icon: OmnisonicIcons.playlistPlay,
-                title: searching
-                    ? 'No playlists match "$_searchQuery"'
-                    : 'No playlists yet',
-                subtitle: searching
-                    ? 'Try a different search.'
-                    : 'Make one, then add tracks from any album or search.',
-                action: searching
+                title: title,
+                subtitle: subtitle,
+                action: searching || filtering
                     ? null
                     : FilledButton.icon(
                         onPressed: () => showPlaylistFormDialog(context),
@@ -197,7 +207,7 @@ class _PlaylistManagementPageState extends State<PlaylistManagementPage> {
   List<Playlist> _getFilteredPlaylists(PlaylistViewModel viewModel) {
     List<Playlist> playlists;
 
-    if (_searchQuery.isNotEmpty) {
+    if (_searchQuery.trim().isNotEmpty) {
       playlists = viewModel.searchResults;
     } else {
       playlists = viewModel.playlists;

@@ -11,7 +11,7 @@
 <p align="center">
   <a href="https://github.com/zamb0/omnisonic/actions/workflows/build.yml"><img src="https://github.com/zamb0/omnisonic/actions/workflows/build.yml/badge.svg" alt="Build"></a>
   <a href="https://github.com/zamb0/omnisonic/releases/latest"><img src="https://img.shields.io/github/v/release/zamb0/omnisonic?include_prereleases&label=release" alt="Latest release"></a>
-  <a href="https://zamb0.github.io/omnisonic/"><img src="https://img.shields.io/badge/site-zamb0.github.io%2Fomnisonic-9479FF" alt="Website"></a>
+  <a href="https://omnisonic.zambo.me/"><img src="https://img.shields.io/badge/site-omnisonic.zambo.me-9479FF" alt="Website"></a>
 </p>
 
 ---
@@ -48,7 +48,7 @@ Prebuilt packages are attached to each
 | Android | `app-release.apk` or the per-ABI APKs | Most phones need `app-arm64-v8a-release.apk`. |
 | Linux | `omnisonic-<version>-linux-x64.tar.gz` | Extract, then run `./omnisonic`. Needs GTK 3, GStreamer and libsecret. |
 | iOS, macOS, Windows | — | Build from source for now (see below). |
-| Web | [zamb0.github.io/omnisonic/app](https://zamb0.github.io/omnisonic/app/) | Streaming only. See [Web app](#web-app) for the server requirements. |
+| Web | [omnisonic.zambo.me/app](https://omnisonic.zambo.me/app/) | Streaming only. See [Web app](#web-app) for the server requirements. |
 
 ## Build from source
 
@@ -117,9 +117,13 @@ committed; never edit them by hand.
 
 ## Continuous integration
 
+[`.github/workflows/checks.yml`](.github/workflows/checks.yml) runs the
+analyzer and the tests on pull requests, unless they only change documentation.
+
 [`.github/workflows/build.yml`](.github/workflows/build.yml) builds Android
-and Linux on pull requests to `dev` and `main`. Pushing a `v*` tag on a commit of `main`
-publishes a GitHub Release with the packages attached:
+and Linux on pull requests to `main`, or when started by hand. Pushing a `v*`
+tag on a commit of `main` publishes a GitHub Release with the packages
+attached:
 
 ```bash
 git tag v1.0.0

@@ -6,8 +6,10 @@ import '../../../../core/design_system/design_system.dart';
 import '../../../../core/entities/entities.dart';
 import '../../../../core/routing/app_router.dart';
 import '../../../../core/routing/destinations.dart';
+import '../../../../core/utils/formatters.dart';
 import '../../../music/presentation/viewmodels/music_library_view_model.dart';
 import '../../../servers/presentation/viewmodels/server_management_view_model.dart';
+import '../../../servers/presentation/widgets/server_form_dialog.dart';
 import '../models/library_tab.dart';
 import '../widgets/account_menu.dart';
 import '../widgets/desktop_top_bar.dart';
@@ -139,15 +141,24 @@ class FeishinShell extends StatelessWidget {
           Expanded(
             child: Scrollbar(
               thumbVisibility: true,
-              child: SingleChildScrollView(
-                child: Column(
-                  crossAxisAlignment: CrossAxisAlignment.stretch,
-                  children: [
-                    ..._buildNavItems(context),
-                    _buildServersSection(context),
-                    const SizedBox(height: OmnisonicSpacing.ms),
-                    _buildLibraryHealthCard(context),
-                  ],
+              // Desktop would add a second bar of its own.
+              child: ScrollConfiguration(
+                behavior: ScrollConfiguration.of(
+                  context,
+                ).copyWith(scrollbars: false),
+                child: SingleChildScrollView(
+                  // The controller the bar reads: only touch platforms
+                  // attach to it unasked.
+                  primary: true,
+                  child: Column(
+                    crossAxisAlignment: CrossAxisAlignment.stretch,
+                    children: [
+                      ..._buildNavItems(context),
+                      _buildServersSection(context),
+                      const SizedBox(height: OmnisonicSpacing.ms),
+                      _buildLibraryHealthCard(context),
+                    ],
+                  ),
                 ),
               ),
             ),
@@ -313,7 +324,7 @@ class FeishinShell extends StatelessWidget {
               ),
               IconButton(
                 tooltip: 'Add server',
-                onPressed: () => context.go(AppRouter.servers),
+                onPressed: () => showServerFormDialog(context),
                 icon: const Icon(OmnisonicIcons.add),
                 iconSize: OmnisonicIconSizes.sm,
                 color: scheme.onSurfaceVariant,
@@ -604,6 +615,9 @@ class _LibraryHealthCardState extends State<_LibraryHealthCard> {
               // every share 0, and a Row whose children all have flex 0 has
               // nothing to distribute its width to.
               child: Row(
+                // A ColoredBox with no child is 0 high unless stretched: the
+                // bar never showed.
+                crossAxisAlignment: CrossAxisAlignment.stretch,
                 children: [
                   Expanded(
                     flex: (losslessShare * 1000).round().clamp(1, 1000),
@@ -630,7 +644,7 @@ class _LibraryHealthCardState extends State<_LibraryHealthCard> {
           const SizedBox(height: OmnisonicSpacing.sm),
           Text(
             '${(losslessShare * 100).round()}% lossless · '
-            '$duplicateGroupCount dupes merged',
+            '${pluralize(duplicateGroupCount, 'dupe')} merged',
             style: OmnisonicTypography.technicalSmall.copyWith(
               color: scheme.onSurfaceVariant,
             ),

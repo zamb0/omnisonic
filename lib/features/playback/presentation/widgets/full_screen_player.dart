@@ -133,7 +133,9 @@ class _FullScreenPlayerState extends State<FullScreenPlayer> with ArtTintMixin {
                     const SingleActivator(LogicalKeyboardKey.escape):
                         _closePlayer,
                   },
-                  child: Focus(
+                  // A scope, not a plain node: AppShortcuts takes a focused
+                  // node for a control and leaves Space and the arrows to it.
+                  child: FocusScope(
                     autofocus: true,
                     child: AnimatedSlide(
                       offset: Offset(
@@ -401,7 +403,7 @@ class _FullScreenPlayerState extends State<FullScreenPlayer> with ArtTintMixin {
                       onPressed:
                           track != null &&
                               !viewModel.isFavoritePending(track.id)
-                          ? () => viewModel.toggleFavorite(track)
+                          ? () => toggleTrackFavorite(context, track)
                           : null,
                       icon: Icon(
                         isStarred

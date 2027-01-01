@@ -52,28 +52,16 @@ class QueuePage extends StatelessWidget {
   /// Clearing the queue throws away an ordering the user may have built by
   /// hand, and there is no undo for it, so it asks first.
   Future<void> _confirmClear(BuildContext context, PlaybackViewModel vm) async {
-    final confirmed = await showDialog<bool>(
-      context: context,
-      builder: (context) => AlertDialog(
-        title: const Text('Clear the queue?'),
-        content: const Text(
+    final confirmed = await showConfirmDialog(
+      context,
+      title: 'Clear the queue?',
+      message:
           'The current track keeps playing. Everything queued after it is '
           'removed.',
-        ),
-        actions: [
-          TextButton(
-            onPressed: () => Navigator.of(context).pop(false),
-            child: const Text('Cancel'),
-          ),
-          FilledButton(
-            onPressed: () => Navigator.of(context).pop(true),
-            child: const Text('Clear'),
-          ),
-        ],
-      ),
+      confirmLabel: 'Clear',
     );
 
-    if (confirmed ?? false) {
+    if (confirmed) {
       Haptics.success();
       await vm.clearQueue();
     }

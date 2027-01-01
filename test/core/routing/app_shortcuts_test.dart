@@ -4,9 +4,11 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:go_router/go_router.dart';
 import 'package:omnisonic/core/routing/app_router.dart';
 import 'package:omnisonic/core/routing/app_shortcuts.dart';
+import 'package:omnisonic/features/playback/presentation/widgets/full_screen_player.dart';
 
 import '../../helpers/entity_factories.dart';
 import '../../helpers/view_model_fakes.dart';
+import '../../helpers/widget_harness.dart';
 
 /// The desktop top bar advertised ⌘K from the day the redesign landed, and
 /// there was no Shortcuts, Actions or SingleActivator anywhere in the app.
@@ -206,5 +208,30 @@ void main() {
     await tester.pump();
 
     expect(playback.position, const Duration(seconds: 30));
+  });
+
+  testWidgets('space and the arrows work in the full-screen player', (
+    tester,
+  ) async {
+    // #137: the player's own focus node was taken for a focused control.
+    playback.emitPlaying(
+      testTrack(duration: const Duration(minutes: 3)),
+      isPlaying: true,
+      position: const Duration(seconds: 60),
+    );
+    await pumpPage(
+      tester,
+      AppShortcuts(playback: () => playback, child: const FullScreenPlayer()),
+      viewModels: TestViewModels(playback: playback),
+      settle: false,
+    );
+    await tester.pump(const Duration(seconds: 1));
+
+    await tester.sendKeyEvent(LogicalKeyboardKey.arrowRight);
+    await tester.sendKeyEvent(LogicalKeyboardKey.space);
+    await tester.pump();
+
+    expect(playback.position, const Duration(seconds: 70));
+    expect(playback.isPlaying, isFalse);
   });
 }

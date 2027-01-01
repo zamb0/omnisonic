@@ -121,9 +121,16 @@ class OfflineModeViewModel extends ChangeNotifier {
     );
   }
 
+  /// Whether a download finished, or a refresh was asked for, while a load was
+  /// already reading the old state.
+  bool _reloadAsked = false;
+
   /// Loads the offline collection
   Future<void> _loadOfflineCollection() async {
-    if (_isLoading) return;
+    if (_isLoading) {
+      _reloadAsked = true;
+      return;
+    }
 
     _setLoading(true);
     _clearError();
@@ -151,6 +158,11 @@ class OfflineModeViewModel extends ChangeNotifier {
       _setError(describeUnexpected(action: 'load your downloads'));
     } finally {
       _setLoading(false);
+    }
+
+    if (_reloadAsked) {
+      _reloadAsked = false;
+      await _loadOfflineCollection();
     }
   }
 
@@ -210,11 +222,9 @@ class OfflineModeViewModel extends ChangeNotifier {
     }
   }
 
-  /// Gets offline statistics
+  /// Gets offline statistics, or null when they cannot be read. The page's own
+  /// loading and error state are not touched: the downloads stay on screen.
   Future<Map<String, dynamic>?> getOfflineStats() async {
-    _setLoading(true);
-    _clearError();
-
     try {
       final params = const OfflineModeParams(
         action: OfflineModeAction.getOfflineStats,
@@ -222,15 +232,12 @@ class OfflineModeViewModel extends ChangeNotifier {
       final result = await _manageOfflineModeUseCase(params);
 
       return result.fold<Map<String, dynamic>?>((failure) {
-        _setError(describeFailure(failure, action: 'load storage details'));
+        AppLog.warn('Loading offline stats failed: ${failure.message}');
         return null;
       }, (value) => value as Map<String, dynamic>);
     } catch (e) {
       AppLog.error('Loading offline stats failed: $e');
-      _setError(describeUnexpected(action: 'load storage details'));
       return null;
-    } finally {
-      _setLoading(false);
     }
   }
 

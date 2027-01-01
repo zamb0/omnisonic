@@ -488,7 +488,11 @@ class PlaylistRepositoryImpl implements PlaylistRepository {
     }
 
     final updatedPlaylist = playlist.addTrack(toAdd);
-    if (identical(updatedPlaylist, playlist)) return Right(playlist);
+    if (identical(updatedPlaylist, playlist)) {
+      // Not a success: the app would offer to undo it, and take out the
+      // track that was there before.
+      return Left(ValidationFailure('"${playlist.name}" already has it.'));
+    }
     return _commit(playlist, updatedPlaylist);
   }
 

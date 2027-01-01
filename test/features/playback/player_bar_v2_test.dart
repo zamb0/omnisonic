@@ -257,4 +257,20 @@ void main() {
         .map((d) => d.size.diameter);
     expect(sizes, [48, 64]);
   });
+
+  testWidgets('unmuting after dragging to zero restores the level', (
+    tester,
+  ) async {
+    // #138: only the icon saved the level, so this jumped to 100 %.
+    final models = await pumpBar(tester, size: const Size(1800, 900));
+    await models.playback.setVolume(0.4);
+    await tester.pump();
+
+    await tester.drag(find.byType(Slider), const Offset(-80, 0));
+    await tester.pump();
+    expect(models.playback.volume, 0);
+
+    await tester.tap(find.byTooltip('Unmute'));
+    expect(models.playback.volume, 0.4);
+  });
 }

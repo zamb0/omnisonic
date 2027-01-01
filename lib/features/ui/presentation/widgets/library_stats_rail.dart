@@ -94,8 +94,7 @@ class LibraryStatsRail extends StatelessWidget {
                         const SizedBox(height: OmnisonicSpacing.xxs),
                         Text(
                           viewModel.duplicateGroupCount > 0
-                              ? '${viewModel.duplicateGroupCount} duplicate '
-                                    'groups merged'
+                              ? '${pluralize(viewModel.duplicateGroupCount, 'duplicate group')} merged'
                               : 'no duplicates found',
                           style: OmnisonicTypography.technicalSmall.copyWith(
                             color: scheme.onSurfaceVariant,

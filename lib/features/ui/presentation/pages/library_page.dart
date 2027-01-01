@@ -29,6 +29,21 @@ class _LibraryMemory {
   static final offsets = <LibraryTab, double>{};
 }
 
+/// Remembers its tab's offset while it scrolls and starts from it each time a
+/// scroll view attaches. By the time the page is disposed, or a tab swapped
+/// out, there is no position left to read the offset from.
+class _TabScrollController extends ScrollController {
+  _TabScrollController(this.tab) {
+    // The last position: two are attached while the tabs cross-fade.
+    addListener(() => _LibraryMemory.offsets[tab] = positions.last.pixels);
+  }
+
+  final LibraryTab tab;
+
+  @override
+  double get initialScrollOffset => _LibraryMemory.offsets[tab] ?? 0;
+}
+
 /// The library: albums and artists, searchable, sortable and filterable.
 class LibraryPage extends StatefulWidget {
   const LibraryPage({super.key});
@@ -45,10 +60,7 @@ class _LibraryPageState extends State<LibraryPage>
       tab: TextEditingController(text: _LibraryMemory.queries[tab] ?? ''),
   };
   final Map<LibraryTab, ScrollController> _scrollControllers = {
-    for (final tab in LibraryTab.values)
-      tab: ScrollController(
-        initialScrollOffset: _LibraryMemory.offsets[tab] ?? 0,
-      ),
+    for (final tab in LibraryTab.values) tab: _TabScrollController(tab),
   };
 
   /// Filtering runs over the whole sorted list, so it waits for a pause in
@@ -84,11 +96,8 @@ class _LibraryPageState extends State<LibraryPage>
   @override
   void dispose() {
     _tabController.dispose();
-    for (final entry in _scrollControllers.entries) {
-      if (entry.value.hasClients) {
-        _LibraryMemory.offsets[entry.key] = entry.value.offset;
-      }
-      entry.value.dispose();
+    for (final controller in _scrollControllers.values) {
+      controller.dispose();
     }
     for (final controller in _searchControllers.values) {
       controller.dispose();

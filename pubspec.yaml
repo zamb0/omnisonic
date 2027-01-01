@@ -2,7 +2,7 @@ name: omnisonic
 description: "Cross-platform music streaming client with unified collection experience across multiple Subsonic-compatible servers."
 publish_to: 'none'
 
-version: 0.0.5+2
+version: 0.0.6+3
 
 environment:
   sdk: ^3.9.2
@@ -57,7 +57,7 @@ dependencies:
   crypto: ^3.0.6
   
   # Image Caching
-  cached_network_image: ^3.4.1
+  cached_network_image: ^4.0.5
   flutter_cache_manager: ^3.4.1
   palette_generator: ^0.3.3+7
   universal_ble: ^3.1.0

@@ -7,7 +7,7 @@ import 'package:omnisonic/core/entities/audio_quality.dart';
 import 'package:omnisonic/core/entities/music_server.dart';
 import 'package:omnisonic/core/entities/server_status.dart';
 import 'package:omnisonic/core/entities/track.dart';
-import 'package:omnisonic/core/errors/result.dart';
+import 'package:omnisonic/core/errors/errors.dart';
 import 'package:omnisonic/core/repositories/music_repository.dart';
 import 'package:omnisonic/core/repositories/server_repository.dart';
 import 'package:omnisonic/core/services/subsonic_api_client.dart';
@@ -115,6 +115,18 @@ void main() {
       );
 
       expect(result.isFailure, isTrue);
+    });
+
+    test('refuses a track the playlist already has', () async {
+      // #142: it passed for an add, and Undo then removed the old entry.
+      final id = await createPlaylist(['t1', 't2']);
+
+      final result = await repository.addTrackToPlaylist(id, 't1');
+
+      expect(result.failureOrNull, isA<ValidationFailure>());
+      expect(result.failureOrNull!.message, '"Mix" already has it.');
+      final tracks = await repository.getPlaylistTracks(id);
+      expect(tracks.valueOrNull!.map((t) => t.id), ['t1', 't2']);
     });
   });
 }

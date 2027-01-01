@@ -75,8 +75,10 @@ class _AlbumDetailPageState extends State<AlbumDetailPage>
     for (final variant in _albumVariants) {
       if (_variantTracksCache.containsKey(variant.id)) continue;
       try {
-        final tracks = await musicRepository.getAlbumTracks(variant.id);
+        final result = await musicRepository.getAlbumTracks(variant.id);
+        final tracks = result.valueOrNull;
         if (!mounted) return;
+        if (tracks == null) continue;
         setState(() {
           _variantTracksCache[variant.id] = tracks;
           _rebuildSourceNotes();
@@ -100,17 +102,29 @@ class _AlbumDetailPageState extends State<AlbumDetailPage>
 
       // Use proper getAlbumTracks method which queries by albumId
       // and fetches from server if not found locally
-      final albumTracks = await musicRepository.getAlbumTracks(requestedId);
+      final result = await musicRepository.getAlbumTracks(requestedId);
       // The user may have left while the server was answering — or picked
       // another source, whose tracks the slower, now unselected, response
       // must not replace.
       if (!mounted || requestedId != _album.id) return;
 
       setState(() {
-        _tracks = albumTracks;
         _isLoading = false;
-        _variantTracksCache[_album.id] = albumTracks;
-        _rebuildSourceNotes();
+        result.fold(
+          (failure) {
+            // Not the tracks of the source selected before this one.
+            _tracks = const [];
+            _errorMessage = describeFailure(
+              failure,
+              action: "load this album's tracks",
+            );
+          },
+          (albumTracks) {
+            _tracks = albumTracks;
+            _variantTracksCache[_album.id] = albumTracks;
+            _rebuildSourceNotes();
+          },
+        );
       });
     } catch (e) {
       AppLog.error('Loading tracks for $requestedId failed: $e');
@@ -147,6 +161,8 @@ class _AlbumDetailPageState extends State<AlbumDetailPage>
 
   Widget _buildMobileScaffold(BuildContext context) {
     return CustomScrollView(
+      // So pull-to-refresh works on an album shorter than the screen.
+      physics: const AlwaysScrollableScrollPhysics(),
       slivers: [
         _buildSliverAppBar(),
         SliverToBoxAdapter(child: _buildAlbumHeader(context)),
@@ -165,6 +181,8 @@ class _AlbumDetailPageState extends State<AlbumDetailPage>
   /// conflict callouts, other albums by the same artist) on the right.
   Widget _buildDesktopScaffold(BuildContext context) {
     return CustomScrollView(
+      // So pull-to-refresh works on an album shorter than the screen.
+      physics: const AlwaysScrollableScrollPhysics(),
       slivers: [
         _buildSliverAppBar(),
         // Two sliver columns rather than a Row inside one adapter. The whole
@@ -372,7 +390,19 @@ class _AlbumDetailPageState extends State<AlbumDetailPage>
         itemCount: _tracks.length,
         itemBuilder: (context, index) => KeyedSubtree(
           key: ValueKey(_tracks[index].id),
-          child: _buildTrackTableRow(context, _tracks[index], index),
+          child: Selector<PlaybackViewModel, (bool, bool)>(
+            selector: (_, playback) =>
+                playback.currentTrack?.id == _tracks[index].id
+                ? (true, playback.isPlaying)
+                : (false, false),
+            builder: (context, live, _) => _buildTrackTableRow(
+              context,
+              _tracks[index],
+              index,
+              isCurrent: live.$1,
+              isPlaying: live.$2,
+            ),
+          ),
         ),
       ),
     ];
@@ -409,7 +439,13 @@ class _AlbumDetailPageState extends State<AlbumDetailPage>
     );
   }
 
-  Widget _buildTrackTableRow(BuildContext context, Track track, int index) {
+  Widget _buildTrackTableRow(
+    BuildContext context,
+    Track track,
+    int index, {
+    required bool isCurrent,
+    required bool isPlaying,
+  }) {
     final scheme = Theme.of(context).colorScheme;
     final note = _sourceNotes?[track.id];
     final showSource = _showSourceColumn;
@@ -428,12 +464,17 @@ class _AlbumDetailPageState extends State<AlbumDetailPage>
           children: [
             SizedBox(
               width: 32,
-              child: Text(
-                '${index + 1}',
-                style: OmnisonicTypography.metadata.copyWith(
-                  color: scheme.onSurfaceVariant,
-                ),
-              ),
+              child: isCurrent
+                  ? Align(
+                      alignment: AlignmentDirectional.centerStart,
+                      child: NowPlayingEqualizer(playing: isPlaying),
+                    )
+                  : Text(
+                      '${index + 1}',
+                      style: OmnisonicTypography.metadata.copyWith(
+                        color: scheme.onSurfaceVariant,
+                      ),
+                    ),
             ),
             Expanded(
               flex: 3,
@@ -445,7 +486,7 @@ class _AlbumDetailPageState extends State<AlbumDetailPage>
                     maxLines: 1,
                     overflow: TextOverflow.ellipsis,
                     style: OmnisonicTypography.titleSmall.copyWith(
-                      color: scheme.onSurface,
+                      color: isCurrent ? scheme.primary : scheme.onSurface,
                     ),
                   ),
                   Text(
@@ -543,6 +584,13 @@ class _AlbumDetailPageState extends State<AlbumDetailPage>
     );
   }
 
+  /// Where [track] sits on the album, the same on every copy of it. The track
+  /// number alone repeats on each disc. Null when the server gave no number.
+  static (int, int)? _slotOf(Track track) {
+    final number = track.trackNumber;
+    return number == null ? null : (track.discNumber ?? 1, number);
+  }
+
   /// Flags tracks whose duration disagrees by more than 2s across sources —
   /// a real signal that two servers likely have different rips/edits of the
   /// same track, derived from the same [_variantTracksCache] used for the
@@ -550,25 +598,36 @@ class _AlbumDetailPageState extends State<AlbumDetailPage>
   List<String> _conflictCallouts() {
     if (_variantTracksCache.length < 2) return const [];
 
-    final byTrackNumber = <int, List<Track>>{};
+    final bySlot = <(int, int), List<Track>>{};
     for (final tracks in _variantTracksCache.values) {
       for (final track in tracks) {
-        final number = track.trackNumber;
-        if (number == null) continue;
-        byTrackNumber.putIfAbsent(number, () => []).add(track);
+        final slot = _slotOf(track);
+        if (slot != null) bySlot.putIfAbsent(slot, () => []).add(track);
       }
     }
 
     final callouts = <String>[];
-    final sortedNumbers = byTrackNumber.keys.toList()..sort();
-    for (final number in sortedNumbers) {
-      final durations = byTrackNumber[number]!
-          .map((t) => t.duration.inSeconds)
-          .toList();
+    final sortedSlots = bySlot.keys.toList()
+      ..sort(
+        (a, b) => a.$1 != b.$1 ? a.$1.compareTo(b.$1) : a.$2.compareTo(b.$2),
+      );
+    final multiDisc = sortedSlots.any((slot) => slot.$1 > 1);
+    for (final slot in sortedSlots) {
+      final copies = bySlot[slot]!;
+      // One copy per server, or there is nothing to compare: a server that
+      // does not tag discs has two tracks in the same place.
+      final servers = {for (final track in copies) track.serverId};
+      if (servers.length < 2 || servers.length != copies.length) continue;
+
+      final durations = copies.map((t) => t.duration.inSeconds).toList();
       final minSeconds = durations.reduce((a, b) => a < b ? a : b);
       final maxSeconds = durations.reduce((a, b) => a > b ? a : b);
       if (maxSeconds - minSeconds > 2) {
-        callouts.add('Track $number differs in length between servers');
+        final (disc, number) = slot;
+        callouts.add(
+          '${multiDisc ? 'Disc $disc, track' : 'Track'} $number differs in '
+          'length between servers',
+        );
       }
     }
     return callouts;
@@ -842,9 +901,6 @@ class _AlbumDetailPageState extends State<AlbumDetailPage>
     return best;
   }
 
-  /// One-line comparison note for [track] against the same track number on
-  /// other sources of this album, or null when there's nothing noteworthy
-  /// (single source, still loading, or this copy is already the best one).
   /// Recomputes [_sourceNotes] for every track currently on screen.
   void _rebuildSourceNotes() {
     final notes = <String, String>{};
@@ -866,11 +922,12 @@ class _AlbumDetailPageState extends State<AlbumDetailPage>
   }
 
   List<String> _sourcesFor(Track track) {
-    if (track.trackNumber == null) return [track.serverId];
+    final slot = _slotOf(track);
+    if (slot == null) return [track.serverId];
     final serverIds = <String>{track.serverId};
     for (final tracks in _variantTracksCache.values) {
       for (final other in tracks) {
-        if (other.trackNumber == track.trackNumber) {
+        if (_slotOf(other) == slot) {
           serverIds.add(other.serverId);
         }
       }
@@ -878,16 +935,20 @@ class _AlbumDetailPageState extends State<AlbumDetailPage>
     return serverIds.toList();
   }
 
+  /// One-line comparison note for [track] against the same track on other
+  /// sources of this album, or null when there's nothing noteworthy (single
+  /// source, still loading, or this copy is already the best one).
   String? _sourceNoteFor(Track track, Map<String, String> serverNames) {
-    if (_albumVariants.length <= 1 || track.trackNumber == null) return null;
+    final slot = _slotOf(track);
+    if (_albumVariants.length <= 1 || slot == null) return null;
 
     final matches = <Track>[];
     for (final tracks in _variantTracksCache.values) {
-      matches.addAll(tracks.where((t) => t.trackNumber == track.trackNumber));
+      matches.addAll(tracks.where((t) => _slotOf(t) == slot));
     }
     if (matches.length <= 1) {
-      // Every variant's tracks are in yet and none of them have this track
-      // number besides the copy we're looking at.
+      // Every variant's tracks are in and none of them have this track
+      // besides the copy we're looking at.
       if (_variantTracksCache.length < _albumVariants.length) return null;
       return 'Only on ${serverNames[track.serverId] ?? track.serverId}';
     }
@@ -981,7 +1042,7 @@ class _AlbumDetailPageState extends State<AlbumDetailPage>
     final scheme = Theme.of(context).colorScheme;
     final quality = _bestQualityFor(variant.id);
     final subtitleParts = [
-      quality?.toString() ?? '${variant.trackCount ?? 0} tracks',
+      quality?.toString() ?? pluralize(variant.trackCount ?? 0, 'track'),
       if (server != null) server.status.toString(),
     ];
 
